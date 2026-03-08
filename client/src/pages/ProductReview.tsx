@@ -524,9 +524,10 @@ export default function ProductReview() {
       await approveProduct(id);
       setProducts(prev => prev.filter(p => p.id !== id));
       setSelected(prev => { const n = new Set(prev); n.delete(id); return n; });
-      toast.success('상품이 승인되었습니다.');
-    } catch {
-      toast.error('승인 처리 중 오류가 발생했습니다.');
+      toast.success('상품이 승인되었습니다. 소비자 페이지에 즉시 노출됩니다.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`승인 처리 실패: ${msg}`);
     } finally {
       setProcessingIds(prev => { const n = new Set(prev); n.delete(id); return n; });
     }
@@ -539,8 +540,9 @@ export default function ProductReview() {
       setProducts(prev => prev.filter(p => p.id !== id));
       setSelected(prev => { const n = new Set(prev); n.delete(id); return n; });
       toast.success('상품이 반려 처리되었습니다.');
-    } catch {
-      toast.error('반려 처리 중 오류가 발생했습니다.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`반려 처리 실패: ${msg}`);
     } finally {
       setProcessingIds(prev => { const n = new Set(prev); n.delete(id); return n; });
     }

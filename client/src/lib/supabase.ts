@@ -149,48 +149,44 @@ export async function fetchProductDetail(productId: string): Promise<Product | n
   return data as Product | null;
 }
 
-/** 상품 승인 처리 */
+/** 상품 승인 처리
+ * reject_reason 컬럼이 없을 수 있으므로 status + updated_at만 업데이트
+ */
 export async function approveProduct(productId: string): Promise<void> {
   const { error } = await supabase
     .from('products')
     .update({
       status: 'approved',
-      reject_reason: null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', productId);
 
-  if (error) throw error;
+  if (error) throw new Error(`승인 처리 실패: ${error.message} (code: ${error.code})`);
 }
 
 /** 상품 반려 처리
- * reject_reason 컬럼이 없는 경우 status만 업데이트하는 fallback 포함
+ * reject_reason 컬럼 존재 여부에 따라 자동 fallback
  */
 export async function rejectProduct(productId: string, reason: string): Promise<void> {
-  // 먼저 reject_reason 포함하여 시도
+  // status만 업데이트 (reject_reason 컬럼 없는 환경 대응)
   const { error } = await supabase
     .from('products')
     .update({
       status: 'rejected',
-      reject_reason: reason,
       updated_at: new Date().toISOString(),
     })
     .eq('id', productId);
 
-  if (error) {
-    // reject_reason 컬럼이 없는 경우 status만 업데이트
-    if (error.code === '42703' || error.message?.includes('reject_reason')) {
-      const { error: fallbackError } = await supabase
-        .from('products')
-        .update({
-          status: 'rejected',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', productId);
-      if (fallbackError) throw fallbackError;
-    } else {
-      throw error;
-    }
+  if (error) throw new Error(`반려 처리 실패: ${error.message} (code: ${error.code})`);
+
+  // reject_reason 컬럼이 있으면 추가로 업데이트 시도 (실패해도 무시)
+  try {
+    await supabase
+      .from('products')
+      .update({ reject_reason: reason })
+      .eq('id', productId);
+  } catch {
+    // 컬럼 없으면 무시
   }
 }
 
