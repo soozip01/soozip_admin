@@ -1,467 +1,772 @@
 /**
  * SOOZIP 관리자센터 - 상품 검수 페이지
- * 입점 브랜드가 등록한 상품을 승인/불가 처리하는 핵심 기능
+ * Design: Dark Command Center
+ * - Supabase products 테이블에서 status='pending' 상품 실시간 조회
+ * - 승인(approved) / 반려(rejected + reject_reason) 처리
+ * - 상세 모달: 이미지, 옵션, 배송, 상세페이지 전체 확인
  */
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle, XCircle, Eye, Search, Filter, ChevronDown, AlertCircle, Package } from 'lucide-react';
-import { mockProducts, type Product, type ProductStatus } from '@/lib/mockData';
+import {
+  CheckCircle, XCircle, Eye, RefreshCw, Package,
+  ChevronLeft, ChevronRight, AlertCircle, Loader2,
+  Tag, Truck, RotateCcw, Image as ImageIcon, Info,
+} from 'lucide-react';
+import {
+  fetchPendingProducts, fetchProductDetail, approveProduct, rejectProduct,
+  getMainImageUrl, type Product,
+} from '@/lib/supabase';
 
 const SOOZIP_RED = '#E8341C';
 
-const statusLabel: Record<ProductStatus, string> = {
-  pending: '검수 대기',
-  approved: '승인',
-  rejected: '불가',
-};
+const REJECT_PRESETS = [
+  '상품 이미지가 불명확하거나 품질이 낮습니다.',
+  '상품 정보(가격, 카테고리 등)가 올바르지 않습니다.',
+  '상세페이지 내용이 부족하거나 누락되었습니다.',
+  '저작권 침해 또는 불법 상품으로 판단됩니다.',
+  '배송 정보가 누락되었습니다.',
+  '수집 플랫폼 입점 기준에 부합하지 않습니다.',
+];
 
-const statusBadge: Record<ProductStatus, string> = {
-  pending: 'badge-pending',
-  approved: 'badge-approved',
-  rejected: 'badge-rejected',
-};
-
-interface RejectModalProps {
-  product: Product;
-  onConfirm: (reason: string) => void;
-  onClose: () => void;
+function formatPrice(v: number) {
+  return `₩${v.toLocaleString()}`;
 }
 
-function RejectModal({ product, onConfirm, onClose }: RejectModalProps) {
-  const [reason, setReason] = useState('');
-  const presets = [
-    '상품 이미지 해상도 미달 (최소 800x800px 필요)',
-    '상세페이지 내 필수 정보 누락 (가격, 소재, 사이즈 등)',
-    '카테고리 분류 오류',
-    '상품명 및 설명 부적절',
-    '저작권 침해 우려 이미지 사용',
-    '판매 불가 상품 (법적 규제 등)',
-  ];
+function formatDate(s: string) {
+  return new Date(s).toLocaleString('ko-KR', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+// ── 상세 모달 ─────────────────────────────────────────────────────────────
+function ProductDetailModal({
+  productId,
+  onClose,
+  onApprove,
+  onReject,
+}: {
+  productId: string;
+  onClose: () => void;
+  onApprove: (id: string) => void;
+  onReject: (id: string) => void;
+}) {
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'info' | 'images' | 'detail' | 'shipping'>('info');
+  const [mainImgIdx, setMainImgIdx] = useState(0);
+  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [processing, setProcessing] = useState(false);
+
+  useEffect(() => {
+    fetchProductDetail(productId)
+      .then(setProduct)
+      .catch(() => toast.error('상품 상세 정보를 불러오지 못했습니다.'))
+      .finally(() => setLoading(false));
+  }, [productId]);
+
+  const handleApprove = async () => {
+    if (!product) return;
+    setProcessing(true);
+    try {
+      await approveProduct(product.id);
+      toast.success(`"${product.product_name}" 상품이 승인되었습니다.`);
+      onApprove(product.id);
+      onClose();
+    } catch {
+      toast.error('승인 처리 중 오류가 발생했습니다.');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!product || !rejectReason.trim()) {
+      toast.warning('반려 사유를 입력해 주세요.');
+      return;
+    }
+    setProcessing(true);
+    try {
+      await rejectProduct(product.id, rejectReason.trim());
+      toast.success(`"${product.product_name}" 상품이 반려 처리되었습니다.`);
+      onReject(product.id);
+      onClose();
+    } catch {
+      toast.error('반려 처리 중 오류가 발생했습니다.');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const allImages = product?.product_images ?? [];
+  const mainImages = allImages.filter(i => i.image_type === 'main').sort((a, b) => a.sort_order - b.sort_order);
+  const subImages = allImages.filter(i => i.image_type === 'sub').sort((a, b) => a.sort_order - b.sort_order);
+  const detailImages = product?.product_detail_images ?? [];
+  const shipping = product?.product_shipping?.[0];
+  const returnInfo = product?.product_return_info?.[0];
+  const detailPage = product?.product_detail_page?.[0];
+  const options = product?.product_options ?? [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6">
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center">
-            <XCircle size={20} className="text-red-500" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }}>
+      <div
+        className="relative bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        style={{ width: '100%', maxWidth: '860px', maxHeight: '90vh' }}
+      >
+        {/* 모달 헤더 */}
+        <div
+          className="flex items-center justify-between px-6 py-4 shrink-0"
+          style={{ borderBottom: '1px solid #F3F4F6' }}
+        >
+          <div className="flex items-center gap-3">
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center"
+              style={{ background: `${SOOZIP_RED}15` }}
+            >
+              <Package size={16} style={{ color: SOOZIP_RED }} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-gray-900">
+                {loading ? '상품 정보 로딩 중...' : (product?.product_name ?? '상품 상세')}
+              </h2>
+              {product && (
+                <p className="text-xs text-gray-500">{product.brand_name} · {product.main_category} / {product.sub_category}</p>
+              )}
+            </div>
           </div>
-          <div>
-            <h3 className="text-base font-bold text-gray-900">검수 불가 처리</h3>
-            <p className="text-xs text-gray-500 mt-0.5 truncate max-w-xs">{product.productName}</p>
-          </div>
-        </div>
-
-        <div className="mb-4">
-          <label className="block text-xs font-semibold text-gray-700 mb-2">반려 사유 선택</label>
-          <div className="space-y-1.5">
-            {presets.map(p => (
-              <button
-                key={p}
-                onClick={() => setReason(p)}
-                className={`w-full text-left text-xs px-3 py-2 rounded-lg border transition-all ${
-                  reason === p
-                    ? 'border-red-400 bg-red-50 text-red-700 font-medium'
-                    : 'border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mb-5">
-          <label className="block text-xs font-semibold text-gray-700 mb-2">직접 입력 (선택)</label>
-          <textarea
-            value={reason}
-            onChange={e => setReason(e.target.value)}
-            placeholder="반려 사유를 직접 입력하세요..."
-            rows={3}
-            className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 resize-none"
-            style={{ '--tw-ring-color': '#EF4444' } as React.CSSProperties}
-          />
-        </div>
-
-        <div className="flex gap-2">
           <button
             onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors"
+            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-gray-100 transition-colors text-gray-500 text-lg"
           >
-            취소
-          </button>
-          <button
-            onClick={() => reason.trim() ? onConfirm(reason) : toast.error('반려 사유를 입력해 주세요.')}
-            className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white transition-all"
-            style={{ background: '#EF4444' }}
-          >
-            불가 처리
+            ✕
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
 
-interface DetailModalProps {
-  product: Product;
-  onApprove: () => void;
-  onReject: () => void;
-  onClose: () => void;
-}
-
-function DetailModal({ product, onApprove, onReject, onClose }: DetailModalProps) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white flex items-center justify-between px-6 py-4 border-b border-gray-100 rounded-t-2xl">
-          <h3 className="text-base font-bold text-gray-900">상품 상세 검수</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors text-xl leading-none">×</button>
-        </div>
-
-        <div className="p-6 space-y-5">
-          <div className="flex gap-5">
-            <img
-              src={product.imageUrl}
-              alt={product.productName}
-              className="w-32 h-32 rounded-xl object-cover shrink-0 border border-gray-100"
-            />
-            <div className="flex-1 space-y-2">
-              <div>
-                <span className={statusBadge[product.status]}>{statusLabel[product.status]}</span>
-              </div>
-              <h4 className="text-lg font-bold text-gray-900">{product.productName}</h4>
-              <div className="flex items-center gap-2 text-sm text-gray-500">
-                <span className="font-medium text-gray-700">{product.brandName}</span>
-                <span>·</span>
-                <span>{product.brandId}</span>
-              </div>
-              <div className="text-sm text-gray-500">{product.category} &gt; {product.subCategory}</div>
+        {loading ? (
+          <div className="flex-1 flex items-center justify-center py-20">
+            <Loader2 size={32} className="animate-spin" style={{ color: SOOZIP_RED }} />
+          </div>
+        ) : !product ? (
+          <div className="flex-1 flex items-center justify-center py-20 text-gray-400">
+            상품 정보를 불러올 수 없습니다.
+          </div>
+        ) : (
+          <>
+            {/* 탭 */}
+            <div className="flex gap-1 px-6 pt-3 shrink-0" style={{ borderBottom: '1px solid #F3F4F6' }}>
+              {([
+                { id: 'info' as const, label: '기본 정보', icon: Info },
+                { id: 'images' as const, label: `이미지 (${allImages.length})`, icon: ImageIcon },
+                { id: 'detail' as const, label: '상세페이지', icon: Eye },
+                { id: 'shipping' as const, label: '배송/반품', icon: Truck },
+              ]).map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors -mb-px ${
+                    activeTab === tab.id
+                      ? 'border-red-500 text-red-600'
+                      : 'border-transparent text-gray-500 hover:text-gray-700'
+                  }`}
+                  style={activeTab === tab.id ? { borderColor: SOOZIP_RED, color: SOOZIP_RED } : {}}
+                >
+                  <tab.icon size={13} />
+                  {tab.label}
+                </button>
+              ))}
             </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: '판매가', value: `₩${product.salePrice.toLocaleString()}` },
-              { label: '정가', value: `₩${product.originalPrice.toLocaleString()}` },
-              { label: '할인율', value: `${product.discountRate}%` },
-              { label: '재고', value: `${product.stock}개` },
-              { label: '등록일', value: product.registeredAt },
-              { label: '조회수', value: `${product.views.toLocaleString()}회` },
-            ].map(({ label, value }) => (
-              <div key={label} className="bg-gray-50 rounded-xl px-4 py-3">
-                <div className="text-xs text-gray-500 mb-0.5">{label}</div>
-                <div className="text-sm font-semibold text-gray-900">{value}</div>
-              </div>
-            ))}
-          </div>
+            {/* 탭 콘텐츠 */}
+            <div className="flex-1 overflow-y-auto p-6">
+              {activeTab === 'info' && (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {[
+                      { label: '정가', value: formatPrice(product.original_price) },
+                      { label: '판매가', value: formatPrice(product.sale_price), highlight: true },
+                      { label: '할인율', value: `${product.discount_rate}%` },
+                      { label: '수수료율', value: `${product.commission_rate}%` },
+                    ].map(item => (
+                      <div key={item.label} className="bg-gray-50 rounded-xl p-3">
+                        <div className="text-xs text-gray-500 mb-1">{item.label}</div>
+                        <div
+                          className="text-base font-bold"
+                          style={item.highlight ? { color: SOOZIP_RED } : { color: '#111827' }}
+                        >
+                          {item.value}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
 
-          {product.rejectReason && (
-            <div className="bg-red-50 border border-red-100 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-1">
-                <AlertCircle size={14} className="text-red-500" />
-                <span className="text-xs font-semibold text-red-700">반려 사유</span>
-              </div>
-              <p className="text-sm text-red-600">{product.rejectReason}</p>
+                  <div className="rounded-xl border border-gray-100 overflow-hidden">
+                    <table className="w-full text-sm">
+                      <tbody>
+                        {[
+                          { label: '브랜드', value: product.brand_name },
+                          { label: '상품명', value: product.product_name },
+                          { label: 'SKU', value: product.sku_code ?? '-' },
+                          { label: '대카테고리', value: product.main_category },
+                          { label: '소카테고리', value: product.sub_category },
+                          { label: '태그', value: product.tags?.join(', ') ?? '-' },
+                          { label: '등록일', value: formatDate(product.created_at) },
+                          { label: '수정일', value: formatDate(product.updated_at) },
+                        ].map((row, i) => (
+                          <tr key={row.label} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                            <td className="px-4 py-2.5 text-xs font-semibold text-gray-500 w-28 whitespace-nowrap">{row.label}</td>
+                            <td className="px-4 py-2.5 text-sm text-gray-900">{row.value}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {options.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-700 mb-2 flex items-center gap-1.5">
+                        <Tag size={12} /> 상품 옵션
+                      </h4>
+                      <div className="space-y-2">
+                        {options.map(opt => (
+                          <div key={opt.id} className="flex items-start gap-3 bg-gray-50 rounded-lg px-4 py-2.5">
+                            <span className="text-xs font-semibold text-gray-600 w-20 shrink-0">{opt.option_name}</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(opt.option_values ?? []).map((v: string) => (
+                                <span key={v} className="text-xs bg-white border border-gray-200 rounded-full px-2.5 py-0.5 text-gray-700">
+                                  {v}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'images' && (
+                <div className="space-y-5">
+                  {mainImages.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-700 mb-3">대표 이미지 ({mainImages.length})</h4>
+                      <div className="relative">
+                        <img
+                          src={mainImages[mainImgIdx]?.image_url}
+                          alt="대표이미지"
+                          className="w-full max-h-72 object-contain rounded-xl bg-gray-50 border border-gray-100"
+                        />
+                        {mainImages.length > 1 && (
+                          <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
+                            <button
+                              onClick={() => setMainImgIdx(i => Math.max(0, i - 1))}
+                              className="w-7 h-7 rounded-full bg-white/80 flex items-center justify-center shadow"
+                            >
+                              <ChevronLeft size={14} />
+                            </button>
+                            <span className="text-xs bg-white/80 rounded-full px-2.5 py-1 font-medium">
+                              {mainImgIdx + 1} / {mainImages.length}
+                            </span>
+                            <button
+                              onClick={() => setMainImgIdx(i => Math.min(mainImages.length - 1, i + 1))}
+                              className="w-7 h-7 rounded-full bg-white/80 flex items-center justify-center shadow"
+                            >
+                              <ChevronRight size={14} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {subImages.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-700 mb-3">서브 이미지 ({subImages.length})</h4>
+                      <div className="grid grid-cols-4 gap-2">
+                        {subImages.map(img => (
+                          <img
+                            key={img.id}
+                            src={img.image_url}
+                            alt="서브이미지"
+                            className="w-full aspect-square object-cover rounded-lg border border-gray-100 bg-gray-50"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {allImages.length === 0 && (
+                    <div className="flex flex-col items-center justify-center py-12 text-gray-400">
+                      <ImageIcon size={32} className="mb-2" />
+                      <p className="text-sm">등록된 이미지가 없습니다.</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'detail' && (
+                <div className="space-y-4">
+                  {detailPage?.detail_type === 'html' && detailPage.html_content ? (
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-700 mb-3">HTML 상세페이지</h4>
+                      <div
+                        className="border border-gray-100 rounded-xl p-4 overflow-auto max-h-96 text-sm"
+                        dangerouslySetInnerHTML={{ __html: detailPage.html_content }}
+                      />
+                    </div>
+                  ) : detailImages.length > 0 ? (
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-700 mb-3">상세 이미지 ({detailImages.length})</h4>
+                      <div className="space-y-2">
+                        {detailImages
+                          .sort((a, b) => a.sort_order - b.sort_order)
+                          .map(img => (
+                            <img
+                              key={img.id}
+                              src={img.image_url}
+                              alt="상세이미지"
+                              className="w-full rounded-lg border border-gray-100"
+                            />
+                          ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-12 text-gray-400">
+                      <Eye size={32} className="mb-2" />
+                      <p className="text-sm">등록된 상세페이지가 없습니다.</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'shipping' && (
+                <div className="space-y-4">
+                  {shipping ? (
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-700 mb-3 flex items-center gap-1.5">
+                        <Truck size={12} /> 배송 정보
+                      </h4>
+                      <div className="rounded-xl border border-gray-100 overflow-hidden">
+                        <table className="w-full text-sm">
+                          <tbody>
+                            {[
+                              { label: '배송 방법', value: shipping.shipping_method ?? '-' },
+                              { label: '기본 배송비', value: shipping.shipping_fee != null ? formatPrice(shipping.shipping_fee) : '-' },
+                              { label: '도서산간 추가비', value: shipping.island_extra_fee != null ? formatPrice(shipping.island_extra_fee) : '-' },
+                            ].map((row, i) => (
+                              <tr key={row.label} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                                <td className="px-4 py-2.5 text-xs font-semibold text-gray-500 w-32">{row.label}</td>
+                                <td className="px-4 py-2.5 text-sm text-gray-900">{row.value}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-sm text-gray-400 py-4">배송 정보가 없습니다.</div>
+                  )}
+                  {returnInfo ? (
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-700 mb-3 flex items-center gap-1.5">
+                        <RotateCcw size={12} /> 반품/교환 정보
+                      </h4>
+                      <div className="rounded-xl border border-gray-100 overflow-hidden">
+                        <table className="w-full text-sm">
+                          <tbody>
+                            {[
+                              { label: '반품 비용', value: returnInfo.return_fee != null ? formatPrice(returnInfo.return_fee) : '-' },
+                              { label: '교환 비용', value: returnInfo.exchange_fee != null ? formatPrice(returnInfo.exchange_fee) : '-' },
+                              { label: '반품 주소', value: returnInfo.return_address ?? '-' },
+                            ].map((row, i) => (
+                              <tr key={row.label} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                                <td className="px-4 py-2.5 text-xs font-semibold text-gray-500 w-32">{row.label}</td>
+                                <td className="px-4 py-2.5 text-sm text-gray-900">{row.value}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-sm text-gray-400 py-4">반품/교환 정보가 없습니다.</div>
+                  )}
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {product.status === 'pending' && (
-          <div className="sticky bottom-0 bg-white border-t border-gray-100 px-6 py-4 flex gap-3 rounded-b-2xl">
-            <button
-              onClick={onReject}
-              className="flex-1 py-3 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 transition-all"
-              style={{ background: '#EF4444' }}
-            >
-              <XCircle size={16} />
-              검수 불가
-            </button>
-            <button
-              onClick={onApprove}
-              className="flex-1 py-3 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 transition-all"
-              style={{ background: '#22C55E' }}
-            >
-              <CheckCircle size={16} />
-              검수 승인
-            </button>
-          </div>
+            {/* 반려 사유 입력 폼 */}
+            {showRejectForm && (
+              <div className="px-6 py-4 shrink-0" style={{ borderTop: '1px solid #FEE2E2', background: '#FFF5F5' }}>
+                <p className="text-xs font-bold text-red-700 mb-2">반려 사유 입력</p>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {REJECT_PRESETS.map(preset => (
+                    <button
+                      key={preset}
+                      onClick={() => setRejectReason(preset)}
+                      className="text-xs px-2.5 py-1 rounded-full border transition-colors"
+                      style={
+                        rejectReason === preset
+                          ? { background: SOOZIP_RED, color: 'white', borderColor: SOOZIP_RED }
+                          : { background: 'white', color: '#374151', borderColor: '#E5E7EB' }
+                      }
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  value={rejectReason}
+                  onChange={e => setRejectReason(e.target.value)}
+                  placeholder="반려 사유를 직접 입력하거나 위에서 선택하세요."
+                  rows={2}
+                  className="w-full text-sm border border-red-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 resize-none"
+                  style={{ '--tw-ring-color': SOOZIP_RED } as React.CSSProperties}
+                />
+                <div className="flex gap-2 mt-2">
+                  <button
+                    onClick={() => { setShowRejectForm(false); setRejectReason(''); }}
+                    className="flex-1 py-2 text-xs font-semibold rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+                  >
+                    취소
+                  </button>
+                  <button
+                    onClick={handleReject}
+                    disabled={processing || !rejectReason.trim()}
+                    className="flex-1 py-2 text-xs font-bold rounded-lg text-white transition-colors disabled:opacity-50"
+                    style={{ background: SOOZIP_RED }}
+                  >
+                    {processing ? <Loader2 size={13} className="animate-spin mx-auto" /> : '반려 확정'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 모달 푸터 */}
+            {product.status === 'pending' && !showRejectForm && (
+              <div
+                className="flex gap-3 px-6 py-4 shrink-0"
+                style={{ borderTop: '1px solid #F3F4F6' }}
+              >
+                <button
+                  onClick={() => setShowRejectForm(true)}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 text-sm font-bold transition-all"
+                  style={{ borderColor: SOOZIP_RED, color: SOOZIP_RED }}
+                >
+                  <XCircle size={16} />
+                  반려
+                </button>
+                <button
+                  onClick={handleApprove}
+                  disabled={processing}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-white transition-all disabled:opacity-50"
+                  style={{ background: '#16A34A' }}
+                >
+                  {processing
+                    ? <Loader2 size={16} className="animate-spin" />
+                    : <><CheckCircle size={16} /> 승인</>
+                  }
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
   );
 }
 
+// ── 메인 페이지 ───────────────────────────────────────────────────────────
 export default function ProductReview() {
-  const [products, setProducts] = useState(mockProducts);
-  const [filterStatus, setFilterStatus] = useState<ProductStatus | 'all'>('pending');
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [rejectTarget, setRejectTarget] = useState<Product | null>(null);
-  const [detailTarget, setDetailTarget] = useState<Product | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
 
-  const filtered = products.filter(p => {
-    const matchStatus = filterStatus === 'all' || p.status === filterStatus;
-    const matchSearch = !search || p.productName.toLowerCase().includes(search.toLowerCase()) || p.brandName.toLowerCase().includes(search.toLowerCase());
-    return matchStatus && matchSearch;
-  });
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchPendingProducts();
+      setProducts(data);
+    } catch {
+      toast.error('상품 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const counts = {
-    all: products.length,
-    pending: products.filter(p => p.status === 'pending').length,
-    approved: products.filter(p => p.status === 'approved').length,
-    rejected: products.filter(p => p.status === 'rejected').length,
+  useEffect(() => { load(); }, [load]);
+
+  const filtered = products.filter(p =>
+    !search || p.product_name.includes(search) || p.brand_name.includes(search)
+  );
+
+  const allChecked = filtered.length > 0 && filtered.every(p => selected.has(p.id));
+  const toggleAll = () => {
+    if (allChecked) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(filtered.map(p => p.id)));
+    }
   };
-
-  const handleApprove = (id: string) => {
-    setProducts(prev => prev.map(p => p.id === id ? { ...p, status: 'approved' as ProductStatus } : p));
-    setDetailTarget(null);
-    toast.success('상품이 승인되었습니다.');
-  };
-
-  const handleReject = (id: string, reason: string) => {
-    setProducts(prev => prev.map(p => p.id === id ? { ...p, status: 'rejected' as ProductStatus, rejectReason: reason } : p));
-    setRejectTarget(null);
-    setDetailTarget(null);
-    toast.error('상품이 반려 처리되었습니다.');
-  };
-
-  const handleBulkApprove = () => {
-    if (selectedIds.size === 0) { toast.error('선택된 상품이 없습니다.'); return; }
-    setProducts(prev => prev.map(p => selectedIds.has(p.id) ? { ...p, status: 'approved' as ProductStatus } : p));
-    toast.success(`${selectedIds.size}개 상품이 승인되었습니다.`);
-    setSelectedIds(new Set());
-  };
-
-  const toggleSelect = (id: string) => {
-    setSelectedIds(prev => {
+  const toggleOne = (id: string) => {
+    setSelected(prev => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
   };
 
-  const toggleAll = () => {
-    if (selectedIds.size === filtered.length) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(filtered.map(p => p.id)));
+  const handleApprove = async (id: string) => {
+    setProcessingIds(prev => new Set(prev).add(id));
+    try {
+      await approveProduct(id);
+      setProducts(prev => prev.filter(p => p.id !== id));
+      setSelected(prev => { const n = new Set(prev); n.delete(id); return n; });
+      toast.success('상품이 승인되었습니다.');
+    } catch {
+      toast.error('승인 처리 중 오류가 발생했습니다.');
+    } finally {
+      setProcessingIds(prev => { const n = new Set(prev); n.delete(id); return n; });
     }
   };
 
-  const tabs: { key: ProductStatus | 'all'; label: string }[] = [
-    { key: 'all', label: '전체' },
-    { key: 'pending', label: '검수 대기' },
-    { key: 'approved', label: '승인' },
-    { key: 'rejected', label: '불가' },
-  ];
+  const handleReject = async (id: string) => {
+    setProcessingIds(prev => new Set(prev).add(id));
+    try {
+      await rejectProduct(id, '관리자 검토 후 반려 처리되었습니다.');
+      setProducts(prev => prev.filter(p => p.id !== id));
+      setSelected(prev => { const n = new Set(prev); n.delete(id); return n; });
+      toast.success('상품이 반려 처리되었습니다.');
+    } catch {
+      toast.error('반려 처리 중 오류가 발생했습니다.');
+    } finally {
+      setProcessingIds(prev => { const n = new Set(prev); n.delete(id); return n; });
+    }
+  };
+
+  const handleBulkApprove = async () => {
+    if (selected.size === 0) return;
+    const ids = Array.from(selected);
+    setProcessingIds(new Set(ids));
+    try {
+      await Promise.all(ids.map(id => approveProduct(id)));
+      setProducts(prev => prev.filter(p => !selected.has(p.id)));
+      setSelected(new Set());
+      toast.success(`${ids.length}건이 승인되었습니다.`);
+    } catch {
+      toast.error('일괄 승인 중 오류가 발생했습니다.');
+    } finally {
+      setProcessingIds(new Set());
+    }
+  };
+
+  const handleModalApprove = (id: string) => {
+    setProducts(prev => prev.filter(p => p.id !== id));
+    setSelected(prev => { const n = new Set(prev); n.delete(id); return n; });
+  };
+  const handleModalReject = (id: string) => {
+    setProducts(prev => prev.filter(p => p.id !== id));
+    setSelected(prev => { const n = new Set(prev); n.delete(id); return n; });
+  };
 
   return (
     <div className="space-y-5">
-      {/* 헤더 */}
+      {/* 페이지 헤더 */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-gray-900">상품 검수</h1>
           <p className="text-sm text-gray-500 mt-0.5">입점 브랜드가 등록한 상품을 검수하고 승인/불가 처리합니다.</p>
         </div>
-        {selectedIds.size > 0 && (
-          <button
-            onClick={handleBulkApprove}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-white transition-all"
-            style={{ background: '#22C55E' }}
-          >
-            <CheckCircle size={15} />
-            선택 {selectedIds.size}건 일괄 승인
-          </button>
-        )}
+        <button
+          onClick={load}
+          disabled={loading}
+          className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-xl border border-gray-200 bg-white hover:bg-gray-50 transition-colors disabled:opacity-50"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          새로고침
+        </button>
       </div>
 
-      {/* 탭 + 검색 */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="flex items-center justify-between px-5 pt-4 pb-0 flex-wrap gap-3">
-          <div className="flex gap-1">
-            {tabs.map(tab => (
-              <button
-                key={tab.key}
-                onClick={() => setFilterStatus(tab.key)}
-                className={`px-4 py-2 text-sm font-semibold rounded-t-lg transition-all border-b-2 ${
-                  filterStatus === tab.key
-                    ? 'text-gray-900 border-current'
-                    : 'text-gray-400 border-transparent hover:text-gray-600'
-                }`}
-                style={filterStatus === tab.key ? { color: SOOZIP_RED, borderColor: SOOZIP_RED } : {}}
-              >
-                {tab.label}
-                <span className={`ml-1.5 text-xs px-1.5 py-0.5 rounded-full font-bold ${
-                  filterStatus === tab.key ? 'text-white' : 'bg-gray-100 text-gray-500'
-                }`}
-                  style={filterStatus === tab.key ? { background: SOOZIP_RED } : {}}
-                >
-                  {counts[tab.key]}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="relative mb-2">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+      {/* 검수 대기 배너 */}
+      {!loading && products.length > 0 && (
+        <div
+          className="flex items-center gap-3 px-5 py-3.5 rounded-xl"
+          style={{ background: 'rgba(232,52,28,0.06)', border: '1px solid rgba(232,52,28,0.2)' }}
+        >
+          <AlertCircle size={17} style={{ color: SOOZIP_RED }} />
+          <span className="text-sm font-semibold" style={{ color: SOOZIP_RED }}>
+            검수 대기 {products.length}건
+          </span>
+          <span className="text-sm text-gray-600">이 승인을 기다리고 있습니다.</span>
+        </div>
+      )}
+
+      {/* 툴바 + 테이블 */}
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-3.5" style={{ borderBottom: '1px solid #F9FAFB' }}>
+          <div className="flex items-center gap-3">
             <input
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="상품명, 브랜드명 검색"
-              className="pl-9 pr-4 py-2 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 w-52"
+              className="pl-4 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-1 w-56"
               style={{ '--tw-ring-color': SOOZIP_RED } as React.CSSProperties}
             />
+            {search && (
+              <button onClick={() => setSearch('')} className="text-xs text-gray-400 hover:text-gray-600">
+                초기화
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {selected.size > 0 && (
+              <button
+                onClick={handleBulkApprove}
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white rounded-lg transition-colors"
+                style={{ background: '#16A34A' }}
+              >
+                <CheckCircle size={13} />
+                선택 {selected.size}건 일괄 승인
+              </button>
+            )}
+            <span className="text-xs text-gray-400">
+              총 <strong className="text-gray-700">{filtered.length}</strong>건
+            </span>
           </div>
         </div>
 
-        {/* 테이블 */}
-        <div className="overflow-x-auto">
-          <table className="w-full data-table">
+        {loading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 size={28} className="animate-spin" style={{ color: SOOZIP_RED }} />
+            <span className="ml-3 text-sm text-gray-500">검수 대기 상품을 불러오는 중...</span>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+            <CheckCircle size={40} className="mb-3 text-green-400" />
+            <p className="text-sm font-medium text-gray-600">
+              {search ? '검색 결과가 없습니다.' : '검수 대기 상품이 없습니다.'}
+            </p>
+            <p className="text-xs text-gray-400 mt-1">
+              {search ? '다른 검색어를 시도해 보세요.' : '모든 상품이 처리되었습니다.'}
+            </p>
+          </div>
+        ) : (
+          <table className="data-table">
             <thead>
               <tr>
-                <th className="w-10">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.size === filtered.length && filtered.length > 0}
-                    onChange={toggleAll}
-                    className="rounded"
-                  />
+                <th style={{ width: 40 }}>
+                  <input type="checkbox" checked={allChecked} onChange={toggleAll} className="rounded" />
                 </th>
                 <th>상품 정보</th>
                 <th>브랜드</th>
                 <th>카테고리</th>
                 <th>판매가</th>
-                <th>재고</th>
                 <th>등록일</th>
                 <th>상태</th>
-                <th>관리</th>
+                <th style={{ textAlign: 'right' }}>관리</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map(product => (
-                <tr key={product.id}>
-                  <td className="text-center">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(product.id)}
-                      onChange={() => toggleSelect(product.id)}
-                      className="rounded"
-                    />
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={product.imageUrl}
-                        alt={product.productName}
-                        className="w-12 h-12 rounded-lg object-cover shrink-0 border border-gray-100"
+              {filtered.map(product => {
+                const mainImg = getMainImageUrl(product);
+                const isProcessing = processingIds.has(product.id);
+                return (
+                  <tr key={product.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(product.id)}
+                        onChange={() => toggleOne(product.id)}
+                        className="rounded"
                       />
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-gray-900 truncate max-w-[200px]">
-                          {product.productName}
-                        </div>
-                        {product.rejectReason && (
-                          <div className="text-xs text-red-500 mt-0.5 truncate max-w-[200px]">
-                            반려: {product.rejectReason}
+                    </td>
+                    <td>
+                      <div className="flex items-center gap-3">
+                        {mainImg ? (
+                          <img
+                            src={mainImg}
+                            alt={product.product_name}
+                            className="w-11 h-11 rounded-lg object-cover shrink-0 border border-gray-100"
+                          />
+                        ) : (
+                          <div className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
+                            <Package size={16} className="text-gray-400" />
                           </div>
                         )}
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-gray-900 truncate max-w-[200px]">
+                            {product.product_name}
+                          </div>
+                          {product.sku_code && (
+                            <div className="text-xs text-gray-400">SKU: {product.sku_code}</div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td>
-                    <div className="text-sm font-medium text-gray-900">{product.brandName}</div>
-                    <div className="text-xs text-gray-400">{product.brandId}</div>
-                  </td>
-                  <td>
-                    <div className="text-sm text-gray-700">{product.category}</div>
-                    <div className="text-xs text-gray-400">{product.subCategory}</div>
-                  </td>
-                  <td>
-                    <div className="text-sm font-semibold text-gray-900">₩{product.salePrice.toLocaleString()}</div>
-                    {product.discountRate > 0 && (
-                      <div className="text-xs text-red-500">{product.discountRate}% 할인</div>
-                    )}
-                  </td>
-                  <td className="text-sm text-gray-700">{product.stock.toLocaleString()}</td>
-                  <td className="text-xs text-gray-500">{product.registeredAt}</td>
-                  <td>
-                    <span className={statusBadge[product.status]}>{statusLabel[product.status]}</span>
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setDetailTarget(product)}
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all"
-                        title="상세보기"
-                      >
-                        <Eye size={14} />
-                      </button>
-                      {product.status === 'pending' && (
-                        <>
-                          <button
-                            onClick={() => handleApprove(product.id)}
-                            className="px-2.5 py-1 rounded-lg text-xs font-bold text-white transition-all"
-                            style={{ background: '#22C55E' }}
-                          >
-                            승인
-                          </button>
-                          <button
-                            onClick={() => setRejectTarget(product)}
-                            className="px-2.5 py-1 rounded-lg text-xs font-bold text-white transition-all"
-                            style={{ background: '#EF4444' }}
-                          >
-                            불가
-                          </button>
-                        </>
+                    </td>
+                    <td><span className="text-sm text-gray-700">{product.brand_name}</span></td>
+                    <td>
+                      <div className="text-xs text-gray-600">{product.main_category}</div>
+                      <div className="text-xs text-gray-400">{product.sub_category}</div>
+                    </td>
+                    <td>
+                      <div className="text-sm font-semibold text-gray-900">{formatPrice(product.sale_price)}</div>
+                      {product.discount_rate > 0 && (
+                        <div className="text-xs text-red-500">{product.discount_rate}% 할인</div>
                       )}
-                      {product.status === 'approved' && (
+                    </td>
+                    <td>
+                      <div className="text-xs text-gray-500">{formatDate(product.created_at)}</div>
+                    </td>
+                    <td>
+                      <span className="badge-pending">검수 대기</span>
+                    </td>
+                    <td>
+                      <div className="flex items-center justify-end gap-1.5">
                         <button
-                          onClick={() => setRejectTarget(product)}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 transition-all"
+                          onClick={() => setSelectedId(product.id)}
+                          className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors text-gray-500"
+                          title="상세보기"
                         >
-                          승인취소
+                          <Eye size={15} />
                         </button>
-                      )}
-                      {product.status === 'rejected' && (
                         <button
                           onClick={() => handleApprove(product.id)}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-green-600 bg-green-50 hover:bg-green-100 transition-all"
+                          disabled={isProcessing}
+                          className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white rounded-lg transition-colors disabled:opacity-50"
+                          style={{ background: '#16A34A' }}
                         >
-                          재승인
+                          {isProcessing ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle size={11} />}
+                          승인
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={9} className="text-center py-16">
-                    <Package size={40} className="mx-auto mb-3 text-gray-300" />
-                    <p className="text-sm text-gray-400">해당하는 상품이 없습니다.</p>
-                  </td>
-                </tr>
-              )}
+                        <button
+                          onClick={() => setSelectedId(product.id)}
+                          disabled={isProcessing}
+                          className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-lg border-2 transition-colors disabled:opacity-50"
+                          style={{ borderColor: SOOZIP_RED, color: SOOZIP_RED }}
+                        >
+                          <XCircle size={11} />
+                          불가
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
-        </div>
+        )}
       </div>
 
-      {/* 모달 */}
-      {rejectTarget && (
-        <RejectModal
-          product={rejectTarget}
-          onConfirm={reason => handleReject(rejectTarget.id, reason)}
-          onClose={() => setRejectTarget(null)}
-        />
-      )}
-      {detailTarget && (
-        <DetailModal
-          product={detailTarget}
-          onApprove={() => handleApprove(detailTarget.id)}
-          onReject={() => { setRejectTarget(detailTarget); setDetailTarget(null); }}
-          onClose={() => setDetailTarget(null)}
+      {/* 상세 모달 */}
+      {selectedId && (
+        <ProductDetailModal
+          productId={selectedId}
+          onClose={() => setSelectedId(null)}
+          onApprove={handleModalApprove}
+          onReject={handleModalReject}
         />
       )}
     </div>
