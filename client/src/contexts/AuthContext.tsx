@@ -14,7 +14,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const login = (id: string, password: string): boolean => {
-    if (id === 'admin' && password === '1234') {
+    if (id === 'admin' && password === '2580') {
       setIsAuthenticated(true);
       localStorage.setItem('soozip_admin_auth', 'true');
       return true;
