@@ -11,7 +11,7 @@
 import { useState, useEffect, useRef } from "react";
 import {
   ChevronLeft, ChevronRight, Loader2, Upload, X, Download,
-  Package, ShoppingBag, ExternalLink,
+  Package, ShoppingBag, ExternalLink, Link, Copy, Check,
 } from "lucide-react";
 import {
   stylingSupabase as supabase,
@@ -415,6 +415,18 @@ interface PackageSectionProps {
 
 function PackageSection({ packages, loading, surveyId }: PackageSectionProps) {
   const [expandedPkg, setExpandedPkg] = useState<string | null>(null);
+  const [copiedPkgId, setCopiedPkgId] = useState<string | null>(null);
+
+  const handleCopyShareLink = async (pkgId: string) => {
+    try {
+      const url = `${window.location.origin}/package/${pkgId}`;
+      await navigator.clipboard.writeText(url);
+      setCopiedPkgId(pkgId);
+      setTimeout(() => setCopiedPkgId(null), 2000);
+    } catch {
+      // fallback
+    }
+  };
 
   if (loading) {
     return (
@@ -517,6 +529,26 @@ function PackageSection({ packages, loading, surveyId }: PackageSectionProps) {
                 ))}
               </div>
             )}
+
+            {/* 공유 링크 */}
+            <div className="border-t border-[#E0E0E0] p-3">
+              <button
+                onClick={() => handleCopyShareLink(pkg.id)}
+                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] text-[11px] font-medium text-gray-500 hover:bg-[#F0F0F0] transition-colors"
+              >
+                {copiedPkgId === pkg.id ? (
+                  <>
+                    <Check size={12} className="text-green-500" />
+                    <span className="text-green-600">링크 복사됨</span>
+                  </>
+                ) : (
+                  <>
+                    <Link size={12} />
+                    공유 링크 복사
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         );
       })}

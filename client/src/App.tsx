@@ -22,6 +22,7 @@ import Settings from "./pages/Settings";
 import StylingHome from "./pages/StylingHome";
 import DesignerManagement from "./pages/DesignerManagement";
 import StylingPackages from "./pages/StylingPackages";
+import PackageShare from "./pages/PackageShare";
 import { useEffect } from "react";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -71,7 +72,10 @@ function Router() {
 
   return (
     <Switch>
+      {/* 공개 라우트 - 로그인 불필요 */}
+      <Route path="/package/:id" component={PackageShare} />
       <Route path="/login" component={Login} />
+      {/* 관리자 라우트 */}
       <Route path="/" component={() => <ProtectedRoute component={Dashboard} />} />
       <Route path="/products/review" component={() => <ProtectedRoute component={ProductReview} />} />
       <Route path="/products/list" component={() => <ProtectedRoute component={ProductList} />} />

@@ -10,7 +10,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
   ArrowLeft, Plus, Search, Package, Trash2, ChevronDown, ChevronUp,
-  ShoppingBag, RefreshCw, Loader2, X, Minus, Check, Edit2, Save,
+  ShoppingBag, RefreshCw, Loader2, X, Minus, Check, Edit2, Save, Copy, Link,
 } from "lucide-react";
 import {
   supabase,
@@ -66,6 +66,24 @@ export default function StylingPackages() {
   // 편집 모드
   const [editingName, setEditingName] = useState(false);
   const [editName, setEditName] = useState("");
+
+  // 공유 링크
+  const [copiedPkgId, setCopiedPkgId] = useState<string | null>(null);
+
+  const getShareUrl = (pkgId: string) => {
+    const base = window.location.origin;
+    return `${base}/package/${pkgId}`;
+  };
+
+  const handleCopyShareLink = async (pkgId: string) => {
+    try {
+      await navigator.clipboard.writeText(getShareUrl(pkgId));
+      setCopiedPkgId(pkgId);
+      setTimeout(() => setCopiedPkgId(null), 2000);
+    } catch {
+      // fallback
+    }
+  };
 
   // ── 데이터 로드 ──
   const loadPackages = useCallback(async () => {
@@ -512,6 +530,31 @@ export default function StylingPackages() {
             )}
           </div>
 
+          {/* 공유 링크 */}
+          {(selectedPackage.status === "confirmed" || selectedPackage.status === "delivered") && (
+            <div className="mb-4">
+              <button
+                onClick={() => handleCopyShareLink(selectedPackage.id)}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-[#E0E0E0] bg-white text-[13px] font-semibold text-gray-600 hover:bg-[#F5F5F5] transition-colors"
+              >
+                {copiedPkgId === selectedPackage.id ? (
+                  <>
+                    <Check className="w-4 h-4 text-green-500" />
+                    <span className="text-green-600">링크가 복사되었습니다</span>
+                  </>
+                ) : (
+                  <>
+                    <Link className="w-4 h-4" />
+                    공유 링크 복사
+                  </>
+                )}
+              </button>
+              <p className="text-[11px] text-gray-400 text-center mt-1.5">
+                고객에게 이 링크를 공유하면 패키지 제품을 확인할 수 있습니다
+              </p>
+            </div>
+          )}
+
           {/* 제품 리스트 */}
           <div className="flex-1 overflow-y-auto space-y-2 pb-20">
             {items.length === 0 ? (
@@ -826,6 +869,24 @@ export default function StylingPackages() {
                       )}
                     </div>
                   </button>
+                  {(pkg.status === "confirmed" || pkg.status === "delivered") && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleCopyShareLink(pkg.id); }}
+                      className="w-full mt-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] text-[11px] font-medium text-gray-500 hover:bg-[#F0F0F0] transition-colors"
+                    >
+                      {copiedPkgId === pkg.id ? (
+                        <>
+                          <Check className="w-3 h-3 text-green-500" />
+                          <span className="text-green-600">복사됨</span>
+                        </>
+                      ) : (
+                        <>
+                          <Link className="w-3 h-3" />
+                          공유 링크 복사
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               );
             })}
