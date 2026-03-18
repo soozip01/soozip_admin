@@ -42,6 +42,22 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
   );
 }
 
+/** 스타일링 관리 전용 - AdminLayout 없이 독립 렌더링 (모바일 최적화 UI) */
+function StylingRoute({ component: Component }: { component: React.ComponentType }) {
+  const { isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setLocation("/login");
+    }
+  }, [isAuthenticated, setLocation]);
+
+  if (!isAuthenticated) return null;
+
+  return <Component />;
+}
+
 function Router() {
   const { isAuthenticated } = useAuth();
   const [location, setLocation] = useLocation();
@@ -64,8 +80,8 @@ function Router() {
       <Route path="/members/partners" component={() => <ProtectedRoute component={PartnerList} />} />
       <Route path="/notices/list" component={() => <ProtectedRoute component={NoticeList} />} />
       <Route path="/notices/create" component={() => <ProtectedRoute component={NoticeCreate} />} />
-      <Route path="/styling/surveys" component={() => <ProtectedRoute component={StylingHome} />} />
-      <Route path="/styling/designer" component={() => <ProtectedRoute component={DesignerManagement} />} />
+      <Route path="/styling/surveys" component={() => <StylingRoute component={StylingHome} />} />
+      <Route path="/styling/designer" component={() => <StylingRoute component={DesignerManagement} />} />
       <Route path="/settlement" component={() => <ProtectedRoute component={Settlement} />} />
       <Route path="/banners" component={() => <ProtectedRoute component={Banners} />} />
       <Route path="/settings" component={() => <ProtectedRoute component={Settings} />} />

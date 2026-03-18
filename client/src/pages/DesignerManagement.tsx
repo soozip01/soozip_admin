@@ -23,6 +23,7 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
   const [loading, setLoading] = useState(true);
   const [selectedItem, setSelectedItem] = useState<SurveySubmission | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     loadDesignerItems();
@@ -46,9 +47,20 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
     }
   };
 
+  // 검색 필터
+  const filteredItems = items.filter((item) => {
+    if (!searchQuery.trim()) return true;
+    const query = searchQuery.toLowerCase();
+    return (
+      (item.name || "이름 없음").toLowerCase().includes(query) ||
+      (item.budget || "").toLowerCase().includes(query) ||
+      (item.styling_type || "").toLowerCase().includes(query)
+    );
+  });
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-96">
+      <div className="min-h-screen bg-[#F7F7F7] flex items-center justify-center">
         <Loader2 size={32} className="animate-spin text-[#1A1A1A]" />
       </div>
     );
@@ -66,73 +78,99 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
     );
   }
 
-  const totalPages = Math.ceil(items.length / ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
   const startIdx = (currentPage - 1) * ITEMS_PER_PAGE;
-  const paginatedItems = items.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+  const paginatedItems = filteredItems.slice(startIdx, startIdx + ITEMS_PER_PAGE);
 
   return (
-    <div>
-      {/* 페이지 헤더 */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">디자이너 관리</h1>
-          <p className="text-sm text-gray-500 mt-1">승인된 스타일링 항목의 진행 상황을 관리합니다</p>
-        </div>
-      </div>
+    <div className="min-h-screen bg-[#F7F7F7]">
+      <div className="max-w-[480px] mx-auto px-4 py-5 flex flex-col min-h-screen">
+        {/* 헤더 */}
+        <header className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-bold text-[#1A1A1A]">홈 스타일링 관리</h2>
+          {onBack && (
+            <button
+              onClick={onBack}
+              className="p-2 hover:bg-[#F5F5F5] rounded-lg transition-colors"
+            >
+              <ChevronLeft size={20} />
+            </button>
+          )}
+        </header>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
-        <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-          <span className="text-sm text-gray-500">
-            총 <strong className="text-gray-900">{items.length}</strong>건
+        {/* 검색창 */}
+        <div className="relative mb-4">
+          <input
+            type="text"
+            placeholder="검색..."
+            value={searchQuery}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+            className="w-full bg-white border border-[#DEDEDE] rounded-xl
+                       pl-4 pr-4 py-3 text-[14px] text-[#1A1A1A]
+                       placeholder:text-[#BBBBBB]
+                       focus:outline-none focus:border-[#1A1A1A] focus:ring-1 focus:ring-[#1A1A1A]
+                       transition-colors duration-150"
+          />
+        </div>
+
+        {/* 총 건수 */}
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-[13px] text-[#888] font-medium">
+            총 {filteredItems.length}건
           </span>
-          <span className="text-xs text-gray-400">
-            {currentPage} / {totalPages || 1} 페이지
+          <span className="text-[13px] text-[#888] font-medium">
+            {currentPage} / {totalPages} 페이지
           </span>
         </div>
 
-        <div className="p-4 space-y-2 min-h-[300px]">
-          {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <Loader2 className="w-6 h-6 text-gray-400 animate-spin" />
-            </div>
-          ) : paginatedItems.length > 0 ? (
+        {/* 항목 목록 */}
+        <div className="space-y-2 flex-1">
+          {paginatedItems.length > 0 ? (
             paginatedItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => setSelectedItem(item)}
-                className="w-full text-left px-5 py-3.5 border border-gray-200 bg-white rounded-xl hover:bg-gray-50 transition-colors"
+                className="w-full text-left p-4 border-2 border-[#1A1A1A] rounded-lg hover:bg-[#F5F5F5] transition-colors bg-white"
               >
-                <p className="font-semibold text-sm text-gray-900">{item.name || '이름 없음'}</p>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="font-bold text-[#1A1A1A]">{item.name || '이름 없음'}</p>
+                <p className="text-sm text-[#666]">
                   {item.budget} &bull; {item.housing_type || '정보 없음'} &bull; {item.styling_type}
                 </p>
               </button>
             ))
           ) : (
             <div className="flex items-center justify-center py-16">
-              <p className="text-sm text-gray-400">승인된 항목이 없습니다</p>
+              <p className="text-[14px] text-[#BBB] font-medium">승인된 항목이 없습니다</p>
             </div>
           )}
         </div>
 
         {totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-gray-100 flex items-center justify-center gap-3">
+          <div className="mt-6 flex items-center justify-center gap-3">
             <button
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              className="w-9 h-9 flex items-center justify-center rounded-lg
+                         border-2 border-[#1A1A1A] bg-white
+                         hover:bg-[#F0F0F0] active:bg-[#E0E0E0]
+                         disabled:opacity-30 disabled:cursor-not-allowed
+                         transition-colors duration-150"
             >
-              <ChevronLeft className="w-4 h-4 text-gray-600" />
+              <ChevronLeft className="w-4 h-4 text-[#1A1A1A]" strokeWidth={2.5} />
             </button>
-            <span className="text-sm text-gray-500 min-w-[40px] text-center">
+            <span className="text-[13px] text-[#888] font-medium min-w-[40px] text-center">
               {currentPage}/{totalPages}
             </span>
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              className="w-9 h-9 flex items-center justify-center rounded-lg
+                         border-2 border-[#1A1A1A] bg-white
+                         hover:bg-[#F0F0F0] active:bg-[#E0E0E0]
+                         disabled:opacity-30 disabled:cursor-not-allowed
+                         transition-colors duration-150"
             >
-              <ChevronRight className="w-4 h-4 text-gray-600" />
+              <ChevronRight className="w-4 h-4 text-[#1A1A1A]" strokeWidth={2.5} />
             </button>
           </div>
         )}
@@ -191,39 +229,41 @@ function StepManagementDetail({ item, onBack }: StepManagementDetailProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-[#1A1A1A]">{item.name || '이름 없음'}</h2>
-          <p className="text-sm text-[#666]">
-            {item.budget}만원 • {item.housing_type || '정보 없음'} • {item.styling_type}
-          </p>
+    <div className="min-h-screen bg-[#F7F7F7]">
+      <div className="max-w-[480px] mx-auto px-4 py-5 flex flex-col min-h-screen">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h2 className="text-lg font-bold text-[#1A1A1A]">{item.name || '이름 없음'}</h2>
+            <p className="text-sm text-[#666]">
+              {item.budget} &bull; {item.housing_type || '정보 없음'} &bull; {item.styling_type}
+            </p>
+          </div>
+          <button
+            onClick={onBack}
+            className="p-2 hover:bg-[#F5F5F5] rounded-lg transition-colors"
+          >
+            <ChevronLeft size={20} />
+          </button>
         </div>
-        <button
-          onClick={onBack}
-          className="p-2 hover:bg-[#F5F5F5] rounded-lg transition-colors"
-        >
-          <ChevronLeft size={20} />
-        </button>
-      </div>
 
-      <div className="space-y-2">
-        {[1, 2, 3, 4, 5, 6, 7].map((stepNum) => (
-          <StepAccordion
-            key={stepNum}
-            step={{ num: stepNum, label: `Step ${stepNum}` }}
-            expanded={expandedStep === stepNum}
-            onToggle={() =>
-              setExpandedStep(expandedStep === stepNum ? null : stepNum)
-            }
-            userContent={(item[`step${stepNum}` as keyof SurveySubmission] as string) || ""}
-            designerContent={stepData[`step${stepNum}_m`] || ""}
-            canUpload={canUploadFile(stylingType, stepNum, 'designer')}
-            onSave={(content) => handleSaveStep(stepNum, content)}
-            saving={saving}
-            surveyId={item.id}
-          />
-        ))}
+        <div className="space-y-2">
+          {[1, 2, 3, 4, 5, 6, 7].map((stepNum) => (
+            <StepAccordion
+              key={stepNum}
+              step={{ num: stepNum, label: `Step ${stepNum}` }}
+              expanded={expandedStep === stepNum}
+              onToggle={() =>
+                setExpandedStep(expandedStep === stepNum ? null : stepNum)
+              }
+              userContent={(item[`step${stepNum}` as keyof SurveySubmission] as string) || ""}
+              designerContent={stepData[`step${stepNum}_m`] || ""}
+              canUpload={canUploadFile(stylingType, stepNum, 'designer')}
+              onSave={(content) => handleSaveStep(stepNum, content)}
+              saving={saving}
+              surveyId={item.id}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -253,7 +293,7 @@ function StepAccordion({
   surveyId,
 }: StepAccordionProps) {
   return (
-    <div className="border-2 border-[#1A1A1A] rounded-lg overflow-hidden">
+    <div className="border-2 border-[#1A1A1A] rounded-lg overflow-hidden bg-white">
       <button
         onClick={onToggle}
         className="w-full p-4 flex items-center justify-between hover:bg-[#F5F5F5] transition-colors text-left"

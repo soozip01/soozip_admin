@@ -68,8 +68,8 @@ const navItems: NavItem[] = [
     label: '스타일링 관리',
     icon: Palette,
     children: [
-      { label: '설문 관리', path: '/styling/surveys' },
-      { label: '디자이너 관리', path: '/styling/designer' },
+      { label: '설문관리', path: '/styling/surveys' },
+      { label: '홈 스타일링 관리', path: '/styling/designer' },
     ],
   },
   {

@@ -1,6 +1,7 @@
 /**
- * StylingHome - 스타일링 설문 관리 페이지
- * 관리자센터 AdminLayout 내부에서 사용
+ * StylingHome - 홈 스타일링 설문 관리자 메인 페이지
+ * Design: 미니멀 모노크롬 (Bauhaus Minimalism)
+ * - 배경: #F7F7F7, 주요 색상: #1A1A1A
  * - 필터 탭: 전체 / 진행 전 / 진행 중 / 완료
  * - NEW 배지: styling_state === 1 (미확인 신규)
  * - Supabase survey_submissions 테이블에서 실시간 데이터 로드
@@ -9,12 +10,14 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { ChevronLeft, ChevronRight, Search, RefreshCw, Loader2 } from "lucide-react";
 import DetailModal from "@/components/DetailModal";
+import DesignerManagement from "./DesignerManagement";
 import { stylingSupabase as supabase, type SurveySubmission } from "@/lib/supabase";
 
 const ITEMS_PER_PAGE = 10;
 
 // 필터 탭 정의
 type FilterTab = "all" | "pending" | "inprogress" | "done";
+type HomeTab = "survey" | "designer";
 const FILTER_TABS: { key: FilterTab; label: string }[] = [
   { key: "all", label: "전체" },
   { key: "pending", label: "진행 전" },
@@ -36,26 +39,27 @@ function SurveyCard({ survey, onClick, animationDelay }: SurveyCardProps) {
     <div className="survey-card-enter" style={{ animationDelay: `${animationDelay}ms` }}>
       <button
         onClick={onClick}
-        className={`w-full text-left rounded-xl px-5 py-3.5 transition-colors duration-150
+        className={`w-full text-left rounded-xl px-6 py-4 transition-colors duration-150
           ${isNew
-            ? "border border-red-200 bg-red-50 hover:bg-red-100"
-            : "border border-gray-200 bg-white hover:bg-gray-50"
+            ? "border-2 border-[#E8A090] bg-[#FDE8E3] hover:bg-[#FBDDD5] active:bg-[#F8CFC5]"
+            : "border-2 border-[#1A1A1A] bg-white hover:bg-[#F5F5F5] active:bg-[#EBEBEB]"
           }`}
       >
         <div className="flex items-center gap-4">
-          <span className="font-semibold text-sm text-gray-900 truncate flex-1 text-left">
+          {/* 이름: 고정 너비 */}
+          <span className="font-bold text-[15px] text-[#1A1A1A] tracking-tight truncate flex-1 text-left">
             {displayName}
           </span>
-          {isNew && (
-            <span className="shrink-0 text-[10px] font-bold tracking-wider px-2 py-0.5 rounded-full"
-              style={{ background: '#E8341C', color: 'white' }}>
-              NEW
-            </span>
-          )}
-          <span className="text-xs text-gray-500 shrink-0">
-            {survey.styling_type || "미지정"}
+          {/* NEW 배지: 정중앙 */}
+          <span className="flex-1 text-center">
+            {isNew && (
+              <span className="font-bold text-[13px] text-[#C0392B] tracking-widest">
+                NEW
+              </span>
+            )}
           </span>
-          <span className="font-medium text-sm text-gray-600 flex-1 text-right">
+          {/* 예산: 우측 고정 */}
+          <span className="font-medium text-[14px] text-[#555] flex-1 text-right">
             {survey.budget}
           </span>
         </div>
@@ -73,6 +77,7 @@ export default function StylingHome() {
   const [currentPage, setCurrentPage] = useState(1);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterTab>("all");
+  const [activeTab, setActiveTab] = useState<HomeTab>("survey");
 
   const fetchSurveys = useCallback(async () => {
     try {
@@ -102,6 +107,7 @@ export default function StylingHome() {
     setTimeout(() => setIsRefreshing(false), 400);
   }, [fetchSurveys]);
 
+  // 모달에서 상태 변경 시 로컬 state도 업데이트
   const handleStateChange = useCallback((id: number, newState: number) => {
     setSurveys((prev) =>
       prev.map((s) => (s.id === id ? { ...s, styling_state: newState } : s))
@@ -111,12 +117,15 @@ export default function StylingHome() {
     );
   }, []);
 
+  // 카드 클릭 시: NEW 항목이면 styling_state를 2(진행 전)로 변경
   const handleCardClick = useCallback(async (survey: SurveySubmission) => {
     setSelectedSurvey(survey);
     if (!survey.styling_state || survey.styling_state === 1) {
+      // 로컬 즉시 반영
       setSurveys((prev) =>
         prev.map((s) => (s.id === survey.id ? { ...s, styling_state: 2 } : s))
       );
+      // Supabase 업데이트 (백그라운드)
       await supabase
         .from("survey_submissions")
         .update({ styling_state: 2 })
@@ -124,10 +133,13 @@ export default function StylingHome() {
     }
   }, []);
 
+  // 필터 + 검색 적용
   const filteredSurveys = useMemo(() => {
     let result = surveys;
 
+    // 탭 필터
     if (activeFilter === "pending") {
+      // 진행 전: NEW(1) + 진행 전(2)
       result = result.filter(
         (s) => !s.styling_state || s.styling_state === 1 || s.styling_state === 2
       );
@@ -137,6 +149,7 @@ export default function StylingHome() {
       result = result.filter((s) => s.styling_state === 4);
     }
 
+    // 검색 필터
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       result = result.filter(
@@ -149,6 +162,7 @@ export default function StylingHome() {
     return result;
   }, [surveys, searchQuery, activeFilter]);
 
+  // 페이지네이션
   const totalPages = Math.max(1, Math.ceil(filteredSurveys.length / ITEMS_PER_PAGE));
   const paginatedSurveys = useMemo(() => {
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -165,78 +179,123 @@ export default function StylingHome() {
     setCurrentPage(1);
   }, []);
 
+  // 디자이너 관리 탭
+  if (activeTab === "designer") {
+    return <DesignerManagement onBack={() => setActiveTab("survey")} />;
+  }
+
   return (
-    <div>
-      {/* 페이지 헤더 */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">설문 관리</h1>
-          <p className="text-sm text-gray-500 mt-1">홈 스타일링 설문 신청 내역을 관리합니다</p>
-        </div>
-        <button
-          onClick={handleRefresh}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-        >
-          <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
-          새로고침
-        </button>
-      </div>
+    <div className="min-h-screen bg-[#F7F7F7]">
+      <div className="max-w-[480px] mx-auto px-4 py-5 flex flex-col min-h-screen">
 
-      {/* 필터 탭 + 검색 */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
-        <div className="p-4 border-b border-gray-100">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              {FILTER_TABS.map((tab) => (
-                <button
-                  key={tab.key}
-                  onClick={() => handleFilterChange(tab.key)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors
-                    ${activeFilter === tab.key
-                      ? "text-white"
-                      : "bg-gray-50 text-gray-600 hover:bg-gray-100"
-                    }`}
-                  style={activeFilter === tab.key ? { background: '#E8341C' } : undefined}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type="text"
-                placeholder="이름, 예산 검색..."
-                value={searchQuery}
-                onChange={handleSearch}
-                className="pl-9 pr-4 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#E8341C] focus:border-[#E8341C] w-56 transition-colors"
-              />
-            </div>
+        {/* 헤더 */}
+        <header className="flex items-center justify-between mb-4">
+          <div className="bg-[#1A1A1A] text-white rounded-xl px-5 py-3">
+            <span className="font-bold text-[15px] tracking-tight whitespace-nowrap">
+              수집 홈 스타일링 설문
+            </span>
           </div>
+          <button
+            onClick={() => setActiveTab("designer")}
+            className="bg-[#1A1A1A] text-white rounded-xl px-4 py-3 font-bold text-[13px] hover:bg-[#333] transition-colors"
+          >
+            홈 스타일링 관리
+          </button>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+              aria-label="이전 페이지"
+              className="w-10 h-10 flex items-center justify-center rounded-lg
+                         border-2 border-[#1A1A1A] bg-white
+                         hover:bg-[#F0F0F0] active:bg-[#E0E0E0]
+                         disabled:opacity-30 disabled:cursor-not-allowed
+                         transition-colors duration-150"
+            >
+              <ChevronLeft className="w-5 h-5 text-[#1A1A1A]" strokeWidth={2.5} />
+            </button>
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              aria-label="다음 페이지"
+              className="w-10 h-10 flex items-center justify-center rounded-lg
+                         border-2 border-[#1A1A1A] bg-white
+                         hover:bg-[#F0F0F0] active:bg-[#E0E0E0]
+                         disabled:opacity-30 disabled:cursor-not-allowed
+                         transition-colors duration-150"
+            >
+              <ChevronRight className="w-5 h-5 text-[#1A1A1A]" strokeWidth={2.5} />
+            </button>
+          </div>
+        </header>
+
+        {/* 필터 탭 버튼 */}
+        <div className="flex items-center gap-2 mb-4">
+          {FILTER_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => handleFilterChange(tab.key)}
+              className={`flex-1 py-2.5 rounded-xl text-[13px] font-bold tracking-tight
+                          transition-colors duration-150
+                          ${activeFilter === tab.key
+                            ? "bg-[#1A1A1A] text-white"
+                            : "bg-white border-2 border-[#DEDEDE] text-[#555] hover:border-[#1A1A1A] hover:text-[#1A1A1A]"
+                          }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        {/* 총 건수 */}
-        <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-          <span className="text-sm text-gray-500">
-            총 <strong className="text-gray-900">{filteredSurveys.length}</strong>건
+        {/* 검색창 */}
+        <div className="relative mb-4">
+          <Search
+            className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#999]"
+            strokeWidth={2}
+          />
+          <input
+            type="text"
+            placeholder="검색"
+            value={searchQuery}
+            onChange={handleSearch}
+            className="w-full bg-white border border-[#DEDEDE] rounded-xl
+                       pl-10 pr-10 py-3 text-[14px] text-[#1A1A1A]
+                       placeholder:text-[#BBBBBB]
+                       focus:outline-none focus:border-[#1A1A1A] focus:ring-1 focus:ring-[#1A1A1A]
+                       transition-colors duration-150"
+          />
+        </div>
+
+        {/* 총 건수 및 새로고침 */}
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-[13px] text-[#888] font-medium">
+            총 {filteredSurveys.length}건
           </span>
-          <span className="text-xs text-gray-400">
-            {currentPage} / {totalPages} 페이지
-          </span>
+          <button
+            onClick={handleRefresh}
+            aria-label="새로고침"
+            className="flex items-center gap-1 text-[12px] text-[#AAA] hover:text-[#555] transition-colors"
+          >
+            <RefreshCw
+              className={`w-3 h-3 ${isRefreshing ? "animate-spin" : ""}`}
+              strokeWidth={2}
+            />
+            새로고침
+          </button>
         </div>
 
         {/* 설문 카드 목록 */}
-        <div className="p-4 space-y-2 min-h-[300px]">
+        <div className="flex flex-col gap-2.5 flex-1">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <Loader2 className="w-6 h-6 text-gray-400 animate-spin" />
+            <div className="flex-1 flex items-center justify-center">
+              <Loader2 className="w-6 h-6 text-[#BBB] animate-spin" />
             </div>
           ) : error ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-2">
-              <p className="text-sm text-gray-500">{error}</p>
+            <div className="flex-1 flex flex-col items-center justify-center gap-2">
+              <p className="text-[14px] text-[#BBB] font-medium">{error}</p>
               <button
                 onClick={handleRefresh}
-                className="text-sm text-[#E8341C] hover:underline"
+                className="text-[13px] text-[#888] underline hover:text-[#555]"
               >
                 다시 시도
               </button>
@@ -251,30 +310,40 @@ export default function StylingHome() {
               />
             ))
           ) : (
-            <div className="flex items-center justify-center py-16">
-              <p className="text-sm text-gray-400">검색 결과가 없습니다</p>
+            <div className="flex-1 flex items-center justify-center">
+              <p className="text-[14px] text-[#BBB] font-medium">검색 결과가 없습니다</p>
             </div>
           )}
         </div>
 
-        {/* 페이지네이션 */}
-        <div className="px-4 py-3 border-t border-gray-100 flex items-center justify-center gap-3">
+        {/* 하단 페이지네이션 */}
+        <div className="mt-6 flex items-center justify-center gap-3">
           <button
             onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
             disabled={currentPage <= 1}
-            className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            aria-label="이전 페이지"
+            className="w-9 h-9 flex items-center justify-center rounded-lg
+                       border-2 border-[#1A1A1A] bg-white
+                       hover:bg-[#F0F0F0] active:bg-[#E0E0E0]
+                       disabled:opacity-30 disabled:cursor-not-allowed
+                       transition-colors duration-150"
           >
-            <ChevronLeft className="w-4 h-4 text-gray-600" />
+            <ChevronLeft className="w-4 h-4 text-[#1A1A1A]" strokeWidth={2.5} />
           </button>
-          <span className="text-sm text-gray-500 min-w-[40px] text-center">
+          <span className="text-[13px] text-[#888] font-medium min-w-[40px] text-center">
             {currentPage}/{totalPages}
           </span>
           <button
             onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage >= totalPages}
-            className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            aria-label="다음 페이지"
+            className="w-9 h-9 flex items-center justify-center rounded-lg
+                       border-2 border-[#1A1A1A] bg-white
+                       hover:bg-[#F0F0F0] active:bg-[#E0E0E0]
+                       disabled:opacity-30 disabled:cursor-not-allowed
+                       transition-colors duration-150"
           >
-            <ChevronRight className="w-4 h-4 text-gray-600" />
+            <ChevronRight className="w-4 h-4 text-[#1A1A1A]" strokeWidth={2.5} />
           </button>
         </div>
       </div>

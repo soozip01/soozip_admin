@@ -1,8 +1,6 @@
-# 스타일링 관리 이식 TODO
+# 스타일링 관리 UI 복원 TODO
 
-- [ ] GitHub 저장소(soozip01/soozip_admin_styling) 클론 및 코드 분석
-- [ ] 스타일링 관련 페이지/컴포넌트를 관리자센터 프로젝트에 복사
-- [ ] 사이드바(AdminLayout)에 '스타일링 관리' 메뉴 추가
-- [ ] App.tsx에 스타일링 관련 라우트 추가
-- [ ] 필요한 추가 의존성 설치
+- [ ] 사이드바 메뉴 명칭 변경: '설문 관리' → '설문관리', '디자이너 관리' → '홈 스타일링 관리'
+- [ ] StylingHome.tsx를 GitHub 원본 UI로 복원 (모바일 최적화 Bauhaus Minimalism)
+- [ ] DesignerManagement.tsx를 GitHub 원본 UI로 복원
 - [ ] 동작 확인 및 체크포인트 저장
