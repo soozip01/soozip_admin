@@ -13,7 +13,7 @@ import {
   LayoutDashboard, Package, ShoppingCart, Users, Bell,
   Megaphone, CreditCard, Image, Settings, LogOut,
   ChevronDown, ChevronRight, Menu, X, ExternalLink,
-  ClipboardCheck, Store, Search,
+  ClipboardCheck, Store, Search, Palette,
 } from 'lucide-react';
 
 interface NavItem {
@@ -61,6 +61,15 @@ const navItems: NavItem[] = [
     children: [
       { label: '공지사항', path: '/notices/list' },
       { label: '공지 등록', path: '/notices/create' },
+    ],
+  },
+  {
+    id: 'styling',
+    label: '스타일링 관리',
+    icon: Palette,
+    children: [
+      { label: '설문 관리', path: '/styling/surveys' },
+      { label: '디자이너 관리', path: '/styling/designer' },
     ],
   },
   {

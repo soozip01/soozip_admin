@@ -19,6 +19,8 @@ import NoticeCreate from "./pages/NoticeCreate";
 import Settlement from "./pages/Settlement";
 import Banners from "./pages/Banners";
 import Settings from "./pages/Settings";
+import StylingHome from "./pages/StylingHome";
+import DesignerManagement from "./pages/DesignerManagement";
 import { useEffect } from "react";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -62,6 +64,8 @@ function Router() {
       <Route path="/members/partners" component={() => <ProtectedRoute component={PartnerList} />} />
       <Route path="/notices/list" component={() => <ProtectedRoute component={NoticeList} />} />
       <Route path="/notices/create" component={() => <ProtectedRoute component={NoticeCreate} />} />
+      <Route path="/styling/surveys" component={() => <ProtectedRoute component={StylingHome} />} />
+      <Route path="/styling/designer" component={() => <ProtectedRoute component={DesignerManagement} />} />
       <Route path="/settlement" component={() => <ProtectedRoute component={Settlement} />} />
       <Route path="/banners" component={() => <ProtectedRoute component={Banners} />} />
       <Route path="/settings" component={() => <ProtectedRoute component={Settings} />} />
