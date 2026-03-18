@@ -70,6 +70,7 @@ const navItems: NavItem[] = [
     children: [
       { label: '설문관리', path: '/styling/surveys' },
       { label: '홈 스타일링 관리', path: '/styling/designer' },
+      { label: '스타일링 패키지 관리', path: '/styling/packages' },
     ],
   },
   {

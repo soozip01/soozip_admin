@@ -260,3 +260,152 @@ export function getMainImageUrl(product: Product): string {
     .sort((a, b) => a.sort_order - b.sort_order)[0];
   return main?.image_url ?? '';
 }
+
+// ── 스타일링 패키지 타입 정의 ──────────────────────────────────────────
+
+export interface StylingPackage {
+  id: string;
+  survey_id: string;
+  survey_name: string;
+  package_name: string;
+  styling_type: string;
+  designer_name: string;
+  memo: string;
+  status: 'draft' | 'confirmed' | 'delivered';
+  created_at: string;
+  updated_at: string;
+  // 조인
+  styling_package_items?: StylingPackageItem[];
+}
+
+export interface StylingPackageItem {
+  id: string;
+  package_id: string;
+  product_id: string;
+  product_name: string;
+  brand_name: string;
+  main_category: string;
+  sub_category: string;
+  sale_price: number;
+  original_price: number;
+  image_url: string;
+  quantity: number;
+  memo: string;
+  sort_order: number;
+  created_at: string;
+}
+
+// ── 스타일링 패키지 API 함수 ──────────────────────────────────────────
+
+/** 패키지 목록 조회 */
+export async function fetchStylingPackages(): Promise<StylingPackage[]> {
+  const { data, error } = await supabase
+    .from('styling_packages')
+    .select(`*, styling_package_items(*)`)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as StylingPackage[];
+}
+
+/** 패키지 상세 조회 */
+export async function fetchStylingPackageDetail(packageId: string): Promise<StylingPackage | null> {
+  const { data, error } = await supabase
+    .from('styling_packages')
+    .select(`*, styling_package_items(*)`)
+    .eq('id', packageId)
+    .single();
+  if (error) throw error;
+  return data as StylingPackage | null;
+}
+
+/** 패키지 생성 */
+export async function createStylingPackage(pkg: {
+  survey_id: string;
+  survey_name: string;
+  package_name: string;
+  styling_type: string;
+  designer_name?: string;
+  memo?: string;
+}): Promise<StylingPackage> {
+  const { data, error } = await supabase
+    .from('styling_packages')
+    .insert(pkg)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as StylingPackage;
+}
+
+/** 패키지 수정 */
+export async function updateStylingPackage(
+  packageId: string,
+  updates: Partial<Pick<StylingPackage, 'package_name' | 'memo' | 'status' | 'designer_name'>>
+): Promise<void> {
+  const { error } = await supabase
+    .from('styling_packages')
+    .update({ ...updates, updated_at: new Date().toISOString() })
+    .eq('id', packageId);
+  if (error) throw error;
+}
+
+/** 패키지 삭제 */
+export async function deleteStylingPackage(packageId: string): Promise<void> {
+  const { error } = await supabase
+    .from('styling_packages')
+    .delete()
+    .eq('id', packageId);
+  if (error) throw error;
+}
+
+/** 패키지에 제품 추가 */
+export async function addItemToPackage(item: {
+  package_id: string;
+  product_id: string;
+  product_name: string;
+  brand_name: string;
+  main_category?: string;
+  sub_category?: string;
+  sale_price?: number;
+  original_price?: number;
+  image_url?: string;
+  quantity?: number;
+  memo?: string;
+  sort_order?: number;
+}): Promise<StylingPackageItem> {
+  const { data, error } = await supabase
+    .from('styling_package_items')
+    .insert(item)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as StylingPackageItem;
+}
+
+/** 패키지에서 제품 제거 */
+export async function removeItemFromPackage(itemId: string): Promise<void> {
+  const { error } = await supabase
+    .from('styling_package_items')
+    .delete()
+    .eq('id', itemId);
+  if (error) throw error;
+}
+
+/** 패키지 아이템 수량 변경 */
+export async function updatePackageItemQuantity(itemId: string, quantity: number): Promise<void> {
+  const { error } = await supabase
+    .from('styling_package_items')
+    .update({ quantity })
+    .eq('id', itemId);
+  if (error) throw error;
+}
+
+/** survey_id로 해당 팀의 패키지 목록 조회 */
+export async function fetchPackagesBySurveyId(surveyId: string): Promise<StylingPackage[]> {
+  const { data, error } = await supabase
+    .from('styling_packages')
+    .select(`*, styling_package_items(*)`)
+    .eq('survey_id', surveyId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as StylingPackage[];
+}

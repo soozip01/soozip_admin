@@ -4,15 +4,31 @@
  * - 승인된 항목만 표시 (styling_approved === true)
  * - styling_type별로 다른 step 구조 적용
  * - Step별로 파일 + 텍스트 입력 가능
+ * - 타입별 마지막 Step에 스타일링 패키지 연결 기능
+ *   (배치솔루션: Step5, 풀스타일링 온라인/오프라인: Step6)
  */
 
 import { useState, useEffect, useRef } from "react";
-import { ChevronLeft, ChevronRight, Loader2, Upload, X, Download } from "lucide-react";
-import { stylingSupabase as supabase, type SurveySubmission } from "@/lib/supabase";
+import {
+  ChevronLeft, ChevronRight, Loader2, Upload, X, Download,
+  Package, ShoppingBag, ExternalLink,
+} from "lucide-react";
+import {
+  stylingSupabase as supabase,
+  type SurveySubmission,
+  type StylingPackage,
+  fetchPackagesBySurveyId,
+} from "@/lib/supabase";
 import { getStepConfig, canDesignerInput, canUploadFile, type StylingType } from "@/lib/stepConfig";
 import { uploadStepFile, getFileNameFromUrl } from "@/lib/storageUtils";
 
 const ITEMS_PER_PAGE = 10;
+
+/** 타입별 마지막 Step 번호 */
+function getLastStepNum(stylingType: string): number {
+  if (stylingType === "배치솔루션") return 5;
+  return 6; // 풀스타일링(온라인), 풀스타일링(오프라인)
+}
 
 interface DesignerManagementProps {
   onBack?: () => void;
@@ -47,7 +63,6 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
     }
   };
 
-  // 검색 필터
   const filteredItems = items.filter((item) => {
     if (!searchQuery.trim()) return true;
     const query = searchQuery.toLowerCase();
@@ -85,7 +100,6 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
   return (
     <div className="min-h-screen bg-[#F7F7F7]">
       <div className="max-w-[480px] mx-auto px-4 py-5 flex flex-col min-h-screen">
-        {/* 헤더 */}
         <header className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-[#1A1A1A]">홈 스타일링 관리</h2>
           {onBack && (
@@ -98,7 +112,6 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
           )}
         </header>
 
-        {/* 검색창 */}
         <div className="relative mb-4">
           <input
             type="text"
@@ -113,7 +126,6 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
           />
         </div>
 
-        {/* 총 건수 */}
         <div className="mb-3 flex items-center justify-between">
           <span className="text-[13px] text-[#888] font-medium">
             총 {filteredItems.length}건
@@ -123,7 +135,6 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
           </span>
         </div>
 
-        {/* 항목 목록 */}
         <div className="space-y-2 flex-1">
           {paginatedItems.length > 0 ? (
             paginatedItems.map((item) => (
@@ -179,6 +190,10 @@ export default function DesignerManagement({ onBack }: DesignerManagementProps) 
   );
 }
 
+// ══════════════════════════════════════════════════════════════
+// Step 관리 상세 페이지
+// ══════════════════════════════════════════════════════════════
+
 interface StepManagementDetailProps {
   item: SurveySubmission;
   onBack: () => void;
@@ -188,7 +203,10 @@ function StepManagementDetail({ item, onBack }: StepManagementDetailProps) {
   const [expandedStep, setExpandedStep] = useState<number | null>(null);
   const [stepData, setStepData] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [packages, setPackages] = useState<StylingPackage[]>([]);
+  const [packagesLoading, setPackagesLoading] = useState(false);
   const stylingType = item.styling_type as StylingType;
+  const lastStepNum = getLastStepNum(item.styling_type || "");
 
   useEffect(() => {
     const data: Record<string, string> = {};
@@ -201,8 +219,23 @@ function StepManagementDetail({ item, onBack }: StepManagementDetailProps) {
     setStepData(data);
   }, [item]);
 
+  // 해당 팀의 패키지 로드
+  useEffect(() => {
+    const loadPackages = async () => {
+      setPackagesLoading(true);
+      try {
+        const pkgs = await fetchPackagesBySurveyId(String(item.id));
+        setPackages(pkgs);
+      } catch (err) {
+        console.error("패키지 로드 실패:", err);
+      } finally {
+        setPackagesLoading(false);
+      }
+    };
+    loadPackages();
+  }, [item.id]);
+
   const handleSaveStep = async (stepNum: number, content: string) => {
-    console.log('[DEBUG] handleSaveStep called with content:', content);
     setSaving(true);
     try {
       const updateData: Record<string, string> = {};
@@ -261,6 +294,9 @@ function StepManagementDetail({ item, onBack }: StepManagementDetailProps) {
               onSave={(content) => handleSaveStep(stepNum, content)}
               saving={saving}
               surveyId={item.id}
+              isLastStep={stepNum === lastStepNum}
+              packages={packages}
+              packagesLoading={packagesLoading}
             />
           ))}
         </div>
@@ -268,6 +304,10 @@ function StepManagementDetail({ item, onBack }: StepManagementDetailProps) {
     </div>
   );
 }
+
+// ══════════════════════════════════════════════════════════════
+// Step 아코디언
+// ══════════════════════════════════════════════════════════════
 
 interface StepAccordionProps {
   step: { num: number; label: string };
@@ -279,6 +319,9 @@ interface StepAccordionProps {
   onSave: (content: string) => void;
   saving: boolean;
   surveyId: string | number;
+  isLastStep: boolean;
+  packages: StylingPackage[];
+  packagesLoading: boolean;
 }
 
 function StepAccordion({
@@ -291,6 +334,9 @@ function StepAccordion({
   onSave,
   saving,
   surveyId,
+  isLastStep,
+  packages,
+  packagesLoading,
 }: StepAccordionProps) {
   return (
     <div className="border-2 border-[#1A1A1A] rounded-lg overflow-hidden bg-white">
@@ -298,7 +344,14 @@ function StepAccordion({
         onClick={onToggle}
         className="w-full p-4 flex items-center justify-between hover:bg-[#F5F5F5] transition-colors text-left"
       >
-        <span className="font-bold text-[#1A1A1A]">Step {step.num}</span>
+        <div className="flex items-center gap-2">
+          <span className="font-bold text-[#1A1A1A]">Step {step.num}</span>
+          {isLastStep && (
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-300">
+              최종 단계
+            </span>
+          )}
+        </div>
         <ChevronRight
           size={20}
           className={`transition-transform ${expanded ? "rotate-90" : ""}`}
@@ -329,11 +382,151 @@ function StepAccordion({
               surveyId={surveyId}
             />
           </div>
+
+          {/* 마지막 Step: 스타일링 패키지 연결 영역 */}
+          {isLastStep && (
+            <div>
+              <h4 className="font-bold text-[#1A1A1A] mb-2 flex items-center gap-2">
+                <Package size={16} />
+                스타일링 패키지
+              </h4>
+              <PackageSection
+                packages={packages}
+                loading={packagesLoading}
+                surveyId={surveyId}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
+
+// ══════════════════════════════════════════════════════════════
+// 패키지 섹션 (마지막 Step 전용)
+// ══════════════════════════════════════════════════════════════
+
+interface PackageSectionProps {
+  packages: StylingPackage[];
+  loading: boolean;
+  surveyId: string | number;
+}
+
+function PackageSection({ packages, loading, surveyId }: PackageSectionProps) {
+  const [expandedPkg, setExpandedPkg] = useState<string | null>(null);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-6">
+        <Loader2 size={20} className="animate-spin text-gray-400" />
+      </div>
+    );
+  }
+
+  const confirmedPackages = packages.filter(
+    (p) => p.status === "confirmed" || p.status === "delivered"
+  );
+
+  if (confirmedPackages.length === 0) {
+    return (
+      <div className="bg-[#F7F7F7] rounded-xl p-5 text-center">
+        <ShoppingBag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+        <p className="text-[13px] text-gray-500 font-medium">연결된 패키지가 없습니다</p>
+        <p className="text-[11px] text-gray-400 mt-1">
+          스타일링 패키지 관리에서 패키지를 생성하고 확정해주세요
+        </p>
+        <a
+          href="/styling/packages"
+          className="inline-flex items-center gap-1 mt-3 text-[12px] font-semibold text-[#1A1A1A] hover:underline"
+        >
+          패키지 관리로 이동 <ExternalLink size={12} />
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {confirmedPackages.map((pkg) => {
+        const items = pkg.styling_package_items || [];
+        const total = items.reduce((sum, i) => sum + i.sale_price * i.quantity, 0);
+        const isExpanded = expandedPkg === pkg.id;
+
+        return (
+          <div
+            key={pkg.id}
+            className="border-2 border-[#E0E0E0] rounded-xl overflow-hidden bg-white"
+          >
+            <button
+              onClick={() => setExpandedPkg(isExpanded ? null : pkg.id)}
+              className="w-full p-3 flex items-center justify-between hover:bg-[#FAFAFA] transition-colors text-left"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-[13px] text-[#1A1A1A] truncate">
+                    {pkg.package_name}
+                  </span>
+                  <span
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      pkg.status === "delivered"
+                        ? "bg-green-50 text-green-700 border-green-300"
+                        : "bg-blue-50 text-blue-700 border-blue-300"
+                    }`}
+                  >
+                    {pkg.status === "delivered" ? "전달 완료" : "확정"}
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-400 mt-0.5">
+                  {items.length}개 제품 · 총 {total.toLocaleString()}원
+                </p>
+              </div>
+              <ChevronRight
+                size={16}
+                className={`text-gray-400 transition-transform ${isExpanded ? "rotate-90" : ""}`}
+              />
+            </button>
+
+            {isExpanded && (
+              <div className="border-t border-[#E0E0E0] p-3 space-y-2">
+                {items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-2.5 py-1.5"
+                  >
+                    <div className="w-10 h-10 rounded-lg bg-gray-100 overflow-hidden flex-shrink-0">
+                      {item.image_url ? (
+                        <img src={item.image_url} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Package className="w-4 h-4 text-gray-300" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[11px] text-gray-400 truncate">{item.brand_name}</p>
+                      <p className="text-[12px] font-semibold text-[#1A1A1A] truncate">
+                        {item.product_name}
+                      </p>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      <p className="text-[11px] text-gray-500">{item.sale_price.toLocaleString()}원</p>
+                      <p className="text-[10px] text-gray-400">x{item.quantity}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// 디자이너 에디터
+// ══════════════════════════════════════════════════════════════
 
 interface StepDesignerEditorProps {
   stepNum: number;
@@ -359,7 +552,6 @@ function StepDesignerEditor({
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // content prop 변경 시 editContent 업데이트
   useEffect(() => {
     setEditContent(content);
     if (content) {
@@ -369,7 +561,6 @@ function StepDesignerEditor({
   }, [content]);
 
   const handleSave = () => {
-    console.log('[DEBUG] handleSave called with editContent:', editContent);
     onSave(editContent);
     setIsEditing(false);
   };
@@ -529,29 +720,27 @@ function StepDesignerEditor({
   );
 }
 
-/**
- * 사용자 제출 데이터 표시 컴포넌트 (읽기 전용)
- */
+// ══════════════════════════════════════════════════════════════
+// 사용자 제출 데이터 표시 (읽기 전용)
+// ══════════════════════════════════════════════════════════════
+
 interface UserStepDisplayProps {
   content: string;
 }
 
 function UserStepDisplay({ content }: UserStepDisplayProps) {
-  // URL 추출
   const urlRegex = /https:\/\/[^\s\]"']+/g;
   const urls = content.match(urlRegex) || [];
   const textContent = content.replace(urlRegex, "").trim();
 
   return (
     <div className="space-y-4">
-      {/* 텍스트 내용 */}
       {textContent && (
         <div className="bg-[#F7F7F7] p-4 rounded-lg text-sm text-[#333] whitespace-pre-wrap border-l-4 border-[#1A1A1A]">
           {textContent}
         </div>
       )}
 
-      {/* 파일 목록 */}
       {urls.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-bold text-[#1A1A1A]">첨부 파일:</p>

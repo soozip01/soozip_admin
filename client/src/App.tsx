@@ -21,6 +21,7 @@ import Banners from "./pages/Banners";
 import Settings from "./pages/Settings";
 import StylingHome from "./pages/StylingHome";
 import DesignerManagement from "./pages/DesignerManagement";
+import StylingPackages from "./pages/StylingPackages";
 import { useEffect } from "react";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -82,6 +83,7 @@ function Router() {
       <Route path="/notices/create" component={() => <ProtectedRoute component={NoticeCreate} />} />
       <Route path="/styling/surveys" component={() => <StylingRoute component={StylingHome} />} />
       <Route path="/styling/designer" component={() => <StylingRoute component={DesignerManagement} />} />
+      <Route path="/styling/packages" component={() => <StylingRoute component={StylingPackages} />} />
       <Route path="/settlement" component={() => <ProtectedRoute component={Settlement} />} />
       <Route path="/banners" component={() => <ProtectedRoute component={Banners} />} />
       <Route path="/settings" component={() => <ProtectedRoute component={Settings} />} />

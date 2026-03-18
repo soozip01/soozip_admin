@@ -1,6 +1,29 @@
-# 스타일링 관리 UI 복원 TODO
+# 스타일링 패키지 관리 기능 구현 TODO
 
-- [ ] 사이드바 메뉴 명칭 변경: '설문 관리' → '설문관리', '디자이너 관리' → '홈 스타일링 관리'
-- [ ] StylingHome.tsx를 GitHub 원본 UI로 복원 (모바일 최적화 Bauhaus Minimalism)
-- [ ] DesignerManagement.tsx를 GitHub 원본 UI로 복원
-- [ ] 동작 확인 및 체크포인트 저장
+## Phase 1: Supabase 상품 테이블 구조 확인
+- [ ] soozip product Supabase 프로젝트의 상품 테이블 구조 확인
+- [ ] 테이블명, 필드명, 데이터 타입 파악
+
+## Phase 2: 패키지 테이블 설계 및 생성
+- [ ] styling_packages 테이블 설계 (팀/설문 단위)
+- [ ] styling_package_items 테이블 설계 (패키지 내 제품)
+- [ ] Supabase에 테이블 생성
+
+## Phase 3: 스타일링 패키지 관리 페이지 구현
+- [ ] 팀(설문) 선택 UI
+- [ ] 전체상품 검색/필터 UI (장바구니 형태)
+- [ ] 패키지 생성/수정/삭제 기능
+- [ ] 한 팀당 여러 패키지 + 개별 제품 추가 지원
+
+## Phase 4: 홈 스타일링 관리 마지막 Step에 패키지 연결
+- [ ] 배치솔루션 Step5에 패키지 연결 UI
+- [ ] 풀 스타일링(온라인) Step6에 패키지 연결 UI
+- [ ] 풀 스타일링(오프라인) Step6에 패키지 연결 UI
+
+## Phase 5: 사이드바 메뉴 및 라우팅
+- [ ] AdminLayout 사이드바에 '스타일링 패키지 관리' 메뉴 추가
+- [ ] App.tsx에 라우트 추가
+
+## Phase 6: 동작 확인 및 배포
+- [ ] 전체 기능 테스트
+- [ ] 체크포인트 저장 및 배포
