@@ -5,19 +5,15 @@
  */
 import { createClient } from '@supabase/supabase-js';
 
-// ── 상품 관리용 Supabase (기존) ──────────────────────────────────────
-const SUPABASE_URL = 'https://rrtbkrewrgqobyjhkolw.supabase.co';
-const SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJydGJrcmV3cmdxb2J5amhrb2x3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4OTEyMDcsImV4cCI6MjA4ODQ2NzIwN30.l0u_0oV41PpiDgw3eX0loYa4V1_PE43YDCymDK3cQMY';
-
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-// ── 스타일링 관리용 Supabase ──────────────────────────────────────
+// ── soozip 통합 Supabase (상품 + 스타일링 + 패키지 모두 이 프로젝트에서 운용) ──
 const STYLING_SUPABASE_URL = 'https://lrozgykdsydvoppqnjdl.supabase.co';
 const STYLING_SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxyb3pneWtkc3lkdm9wcHFuamRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIzNDc0MjgsImV4cCI6MjA4NzkyMzQyOH0.tW0xv9j5R1jnsgkGC5VxZvry8j4VGg-BUR13SCOu01I';
 
 export const stylingSupabase = createClient(STYLING_SUPABASE_URL, STYLING_SUPABASE_ANON_KEY);
+
+/** @deprecated soozip 프로젝트로 통합됨. stylingSupabase를 사용하세요. */
+export const supabase = stylingSupabase;
 
 // ── 상품 관리 타입 정의 ──────────────────────────────────────────────
 
@@ -299,7 +295,7 @@ export interface StylingPackageItem {
 
 /** 패키지 목록 조회 */
 export async function fetchStylingPackages(): Promise<StylingPackage[]> {
-  const { data, error } = await supabase
+  const { data, error } = await stylingSupabase
     .from('styling_packages')
     .select(`*, styling_package_items(*)`)
     .order('created_at', { ascending: false });
@@ -309,7 +305,7 @@ export async function fetchStylingPackages(): Promise<StylingPackage[]> {
 
 /** 패키지 상세 조회 */
 export async function fetchStylingPackageDetail(packageId: string): Promise<StylingPackage | null> {
-  const { data, error } = await supabase
+  const { data, error } = await stylingSupabase
     .from('styling_packages')
     .select(`*, styling_package_items(*)`)
     .eq('id', packageId)
@@ -327,7 +323,7 @@ export async function createStylingPackage(pkg: {
   designer_name?: string;
   memo?: string;
 }): Promise<StylingPackage> {
-  const { data, error } = await supabase
+  const { data, error } = await stylingSupabase
     .from('styling_packages')
     .insert(pkg)
     .select()
@@ -341,7 +337,7 @@ export async function updateStylingPackage(
   packageId: string,
   updates: Partial<Pick<StylingPackage, 'package_name' | 'memo' | 'status' | 'designer_name'>>
 ): Promise<void> {
-  const { error } = await supabase
+  const { error } = await stylingSupabase
     .from('styling_packages')
     .update({ ...updates, updated_at: new Date().toISOString() })
     .eq('id', packageId);
@@ -350,7 +346,7 @@ export async function updateStylingPackage(
 
 /** 패키지 삭제 */
 export async function deleteStylingPackage(packageId: string): Promise<void> {
-  const { error } = await supabase
+  const { error } = await stylingSupabase
     .from('styling_packages')
     .delete()
     .eq('id', packageId);
@@ -372,7 +368,7 @@ export async function addItemToPackage(item: {
   memo?: string;
   sort_order?: number;
 }): Promise<StylingPackageItem> {
-  const { data, error } = await supabase
+  const { data, error } = await stylingSupabase
     .from('styling_package_items')
     .insert(item)
     .select()
@@ -383,7 +379,7 @@ export async function addItemToPackage(item: {
 
 /** 패키지에서 제품 제거 */
 export async function removeItemFromPackage(itemId: string): Promise<void> {
-  const { error } = await supabase
+  const { error } = await stylingSupabase
     .from('styling_package_items')
     .delete()
     .eq('id', itemId);
@@ -392,7 +388,7 @@ export async function removeItemFromPackage(itemId: string): Promise<void> {
 
 /** 패키지 아이템 수량 변경 */
 export async function updatePackageItemQuantity(itemId: string, quantity: number): Promise<void> {
-  const { error } = await supabase
+  const { error } = await stylingSupabase
     .from('styling_package_items')
     .update({ quantity })
     .eq('id', itemId);
@@ -401,7 +397,7 @@ export async function updatePackageItemQuantity(itemId: string, quantity: number
 
 /** survey_id로 해당 팀의 패키지 목록 조회 */
 export async function fetchPackagesBySurveyId(surveyId: string): Promise<StylingPackage[]> {
-  const { data, error } = await supabase
+  const { data, error } = await stylingSupabase
     .from('styling_packages')
     .select(`*, styling_package_items(*)`)
     .eq('survey_id', surveyId)
