@@ -8,7 +8,7 @@
  *   (배치솔루션: Step5, 풀스타일링 온라인/오프라인: Step6)
  */
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   ChevronLeft, ChevronRight, Loader2, Upload, X, Download,
   Package, ShoppingBag, ExternalLink, Link, Copy, Check,
@@ -220,20 +220,32 @@ function StepManagementDetail({ item, onBack }: StepManagementDetailProps) {
   }, [item]);
 
   // 해당 팀의 패키지 로드
+  const loadPackages = useCallback(async () => {
+    setPackagesLoading(true);
+    try {
+      const pkgs = await fetchPackagesBySurveyId(String(item.id));
+      setPackages(pkgs);
+    } catch (err) {
+      console.error("패키지 로드 실패:", err);
+    } finally {
+      setPackagesLoading(false);
+    }
+  }, [item.id]);
+
   useEffect(() => {
-    const loadPackages = async () => {
-      setPackagesLoading(true);
-      try {
-        const pkgs = await fetchPackagesBySurveyId(String(item.id));
-        setPackages(pkgs);
-      } catch (err) {
-        console.error("패키지 로드 실패:", err);
-      } finally {
-        setPackagesLoading(false);
+    loadPackages();
+  }, [loadPackages]);
+
+  // 탭 포커스 시 자동 재조회 (패키지 삭제 후 돌아왔을 때 즉시 반영)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        loadPackages();
       }
     };
-    loadPackages();
-  }, [item.id]);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [loadPackages]);
 
   const handleSaveStep = async (stepNum: number, content: string) => {
     setSaving(true);
@@ -297,6 +309,7 @@ function StepManagementDetail({ item, onBack }: StepManagementDetailProps) {
               isLastStep={stepNum === lastStepNum}
               packages={packages}
               packagesLoading={packagesLoading}
+              onRefreshPackages={loadPackages}
             />
           ))}
         </div>
@@ -322,6 +335,7 @@ interface StepAccordionProps {
   isLastStep: boolean;
   packages: StylingPackage[];
   packagesLoading: boolean;
+  onRefreshPackages?: () => void;
 }
 
 function StepAccordion({
@@ -337,6 +351,7 @@ function StepAccordion({
   isLastStep,
   packages,
   packagesLoading,
+  onRefreshPackages,
 }: StepAccordionProps) {
   return (
     <div className="border-2 border-[#1A1A1A] rounded-lg overflow-hidden bg-white">
@@ -394,6 +409,7 @@ function StepAccordion({
                 packages={packages}
                 loading={packagesLoading}
                 surveyId={surveyId}
+                onRefresh={onRefreshPackages}
               />
             </div>
           )}
@@ -411,9 +427,10 @@ interface PackageSectionProps {
   packages: StylingPackage[];
   loading: boolean;
   surveyId: string | number;
+  onRefresh?: () => void;
 }
 
-function PackageSection({ packages, loading, surveyId }: PackageSectionProps) {
+function PackageSection({ packages, loading, surveyId, onRefresh }: PackageSectionProps) {
   const [expandedPkg, setExpandedPkg] = useState<string | null>(null);
   const [copiedPkgId, setCopiedPkgId] = useState<string | null>(null);
 
@@ -436,12 +453,29 @@ function PackageSection({ packages, loading, surveyId }: PackageSectionProps) {
     );
   }
 
+  const RefreshButton = () => onRefresh ? (
+    <button
+      onClick={onRefresh}
+      className="ml-auto flex items-center gap-1 text-[11px] text-gray-400 hover:text-[#1A1A1A] transition-colors"
+      title="패키지 새로고침"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+      새로고침
+    </button>
+  ) : null;
+
   const confirmedPackages = packages.filter(
     (p) => p.status === "confirmed" || p.status === "delivered"
   );
 
   if (confirmedPackages.length === 0) {
     return (
+      <div>
+        {onRefresh && (
+          <div className="flex justify-end mb-2">
+            <RefreshButton />
+          </div>
+        )}
       <div className="bg-[#F7F7F7] rounded-xl p-5 text-center">
         <ShoppingBag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
         <p className="text-[13px] text-gray-500 font-medium">연결된 패키지가 없습니다</p>
@@ -455,11 +489,17 @@ function PackageSection({ packages, loading, surveyId }: PackageSectionProps) {
           패키지 관리로 이동 <ExternalLink size={12} />
         </a>
       </div>
+      </div>
     );
   }
 
   return (
     <div className="space-y-2">
+      {onRefresh && (
+        <div className="flex justify-end">
+          <RefreshButton />
+        </div>
+      )}
       {confirmedPackages.map((pkg) => {
         const items = pkg.styling_package_items || [];
         const total = items.reduce((sum, i) => sum + i.sale_price * i.quantity, 0);
