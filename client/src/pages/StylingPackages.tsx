@@ -282,9 +282,12 @@ export default function StylingPackages() {
     }
   };
 
+  // ── 패키지 삭제 확인 모달 state ──
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
   // ── 패키지 삭제 ──
   const handleDeletePackage = async (pkgId: string) => {
-    if (!confirm("이 패키지를 삭제하시겠습니까?")) return;
+    setDeleteConfirmId(null);
     try {
       await deleteStylingPackage(pkgId);
       setPackages((prev) => prev.filter((p) => p.id !== pkgId));
@@ -497,6 +500,13 @@ export default function StylingPackages() {
             <span className="text-[12px] text-gray-400 ml-auto">
               {items.length}개 제품 · 총 {total.toLocaleString()}원
             </span>
+            <button
+              onClick={() => setDeleteConfirmId(selectedPackage.id)}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+              title="패키지 삭제"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
           </div>
 
           {/* 상태 변경 버튼 */}
@@ -622,16 +632,28 @@ export default function StylingPackages() {
             )}
           </div>
 
-          {/* 하단 삭제 버튼 */}
-          {selectedPackage.status === "draft" && (
-            <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4">
-              <div className="max-w-[480px] mx-auto">
-                <button
-                  onClick={() => handleDeletePackage(selectedPackage.id)}
-                  className="w-full py-3 rounded-xl border-2 border-red-300 text-red-500 font-bold text-[13px] hover:bg-red-50 transition-colors"
-                >
-                  패키지 삭제
-                </button>
+          {/* 삭제 확인 모달 */}
+          {deleteConfirmId === selectedPackage.id && (
+            <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
+              <div className="w-full max-w-[480px] bg-white rounded-t-2xl px-5 py-6 shadow-xl">
+                <h3 className="font-bold text-[16px] text-[#1A1A1A] mb-1">패키지를 삭제하시겠습니까?</h3>
+                <p className="text-[13px] text-gray-500 mb-5">
+                  <span className="font-semibold text-[#1A1A1A]">{selectedPackage.package_name}</span> 패키지와 담긴 제품 목록이 모두 삭제됩니다. 이 작업은 되돌릴 수 없습니다.
+                </p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setDeleteConfirmId(null)}
+                    className="flex-1 py-3 rounded-xl border-2 border-[#E0E0E0] bg-white font-bold text-[14px] text-[#1A1A1A] hover:bg-[#F0F0F0] transition-colors"
+                  >
+                    취소
+                  </button>
+                  <button
+                    onClick={() => handleDeletePackage(selectedPackage.id)}
+                    className="flex-1 py-3 rounded-xl bg-red-500 text-white font-bold text-[14px] hover:bg-red-600 transition-colors"
+                  >
+                    삭제
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -869,23 +891,58 @@ export default function StylingPackages() {
                       )}
                     </div>
                   </button>
-                  {(pkg.status === "confirmed" || pkg.status === "delivered") && (
+                  <div className="flex gap-1.5 mt-1">
+                    {(pkg.status === "confirmed" || pkg.status === "delivered") && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleCopyShareLink(pkg.id); }}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] text-[11px] font-medium text-gray-500 hover:bg-[#F0F0F0] transition-colors"
+                      >
+                        {copiedPkgId === pkg.id ? (
+                          <>
+                            <Check className="w-3 h-3 text-green-500" />
+                            <span className="text-green-600">복사됨</span>
+                          </>
+                        ) : (
+                          <>
+                            <Link className="w-3 h-3" />
+                            공유 링크 복사
+                          </>
+                        )}
+                      </button>
+                    )}
                     <button
-                      onClick={(e) => { e.stopPropagation(); handleCopyShareLink(pkg.id); }}
-                      className="w-full mt-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] text-[11px] font-medium text-gray-500 hover:bg-[#F0F0F0] transition-colors"
+                      onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(pkg.id); }}
+                      className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-[#E0E0E0] bg-[#FAFAFA] text-[11px] font-medium text-red-400 hover:bg-red-50 hover:border-red-200 transition-colors"
                     >
-                      {copiedPkgId === pkg.id ? (
-                        <>
-                          <Check className="w-3 h-3 text-green-500" />
-                          <span className="text-green-600">복사됨</span>
-                        </>
-                      ) : (
-                        <>
-                          <Link className="w-3 h-3" />
-                          공유 링크 복사
-                        </>
-                      )}
+                      <Trash2 className="w-3 h-3" />
+                      삭제
                     </button>
+                  </div>
+
+                  {/* 목록에서 삭제 확인 모달 */}
+                  {deleteConfirmId === pkg.id && (
+                    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
+                      <div className="w-full max-w-[480px] bg-white rounded-t-2xl px-5 py-6 shadow-xl">
+                        <h3 className="font-bold text-[16px] text-[#1A1A1A] mb-1">패키지를 삭제하시겠습니까?</h3>
+                        <p className="text-[13px] text-gray-500 mb-5">
+                          <span className="font-semibold text-[#1A1A1A]">{pkg.package_name}</span> 패키지와 담긴 제품 목록이 모두 삭제됩니다. 이 작업은 되돌릴 수 없습니다.
+                        </p>
+                        <div className="flex gap-3">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(null); }}
+                            className="flex-1 py-3 rounded-xl border-2 border-[#E0E0E0] bg-white font-bold text-[14px] text-[#1A1A1A] hover:bg-[#F0F0F0] transition-colors"
+                          >
+                            취소
+                          </button>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeletePackage(pkg.id); }}
+                            className="flex-1 py-3 rounded-xl bg-red-500 text-white font-bold text-[14px] hover:bg-red-600 transition-colors"
+                          >
+                            삭제
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   )}
                 </div>
               );
